@@ -3,7 +3,7 @@ import json
 
 import requests
 
-from .languages import c_lang_config, cpp_lang_config, java_lang_config, c_lang_spj_config, c_lang_spj_compile, py2_lang_config, py3_lang_config, go_lang_config, php_lang_config, js_lang_config
+from .languages import c_lang_config, cpp_lang_config, java_lang_config, c_lang_spj_config, c_lang_spj_compile, py2_lang_config, py3_lang_config, go_lang_config, php_lang_config, js_lang_config, pcpp_lang_config
 
 
 class JudgeServerClientError(Exception):
@@ -86,6 +86,28 @@ if __name__ == "__main__":
     }
     """
 
+    pcpp_src = r"""
+    #include <iostream>
+    #include <omp.h>
+
+    using namespace std;
+
+    int main()
+    {
+        int a, b;
+        cin >> a >> b;
+        int sum = 0;
+        #pragma omp parallel num_threads(4) reduction(+:sum)
+        {
+            int tid = omp_get_thread_num();
+            if (tid == 0) sum += a;
+            if (tid == 1) sum += b;
+        }
+        cout << sum << endl;
+        return 0;
+    }
+    """
+
     java_src = r"""
     import java.util.Scanner;
     public class Main{
@@ -147,6 +169,11 @@ rl.on('line', (input) => {
     print(client.judge(src=cpp_src, language_config=cpp_lang_config,
                        max_cpu_time=1000, max_memory=1024 * 1024 * 128,
                        test_case_id="normal"), "\n\n")
+
+    print("pcpp_judge")
+    print(client.judge(src=pcpp_src, language_config=pcpp_lang_config,
+                       max_cpu_time=1000, max_memory=1024 * 1024 * 128,
+                       test_case_id="normal", output=True), "\n\n")
 
     print("java_judge")
     print(client.judge(src=java_src, language_config=java_lang_config,
