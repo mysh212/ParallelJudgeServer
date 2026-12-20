@@ -48,11 +48,11 @@ rm -f /etc/apt/apt.conf.d/docker-clean
 echo 'Binary::apt::APT::Keep-Downloaded-Packages "1";' > /etc/apt/apt.conf.d/keep-cache
 echo 'APT::Install-Recommends "0";' > /etc/apt/apt.conf.d/no-recommends
 echo 'APT::AutoRemove::RecommendsImportant "0";' >> /etc/apt/apt.conf.d/no-recommends
-needed="python3.12-minimal \
-    python3.12-venv \
-    libpython3.12-stdlib \
-    libpython3.12-dev \
-    golang-1.22-go \
+needed="python3-minimal \
+    python3-venv \
+    libpython3-stdlib \
+    libpython3-dev \
+    golang-go \
     temurin-21-jdk \
     gcc-13 \
     g++-13 \
@@ -81,8 +81,10 @@ apt-get update
 apt-get install -y $needed
 update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-13 13
 update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-13 13
-update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 12
-update-alternatives --install /usr/bin/go go /usr/lib/go-1.22/bin/go 22
+update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.13 13
+if [ -x /usr/lib/go-1.24/bin/go ]; then
+  update-alternatives --install /usr/bin/go go /usr/lib/go-1.24/bin/go 24
+fi
 rm -rf /usr/lib/jvm/temurin-21-jdk-*/jmods
 rm -rf /usr/lib/jvm/temurin-21-jdk-*/lib/src.zip
 apt-mark auto '.*' > /dev/null
