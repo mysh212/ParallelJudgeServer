@@ -256,7 +256,7 @@ int main() {
     },
     "run": {
         "command": "{exe_path}",
-        "seccomp_rule": "",
+        "seccomp_rule": "pcpp",
         "env": ["OMP_NUM_THREADS=4"] + default_env,
         "memory_limit_check_only": 1
     }
