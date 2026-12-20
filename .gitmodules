@@ -1,0 +1,4 @@
+[submodule "Judger"]
+	path = Judger
+	url = https://github.com/mysh212/ParallelJudgeServer
+	branch = judger
