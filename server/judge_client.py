@@ -38,6 +38,12 @@ class JudgeClient(object):
         self._spj_config = spj_config
         self._output = output
         self._io_mode = io_mode
+        env = self._run_config.get("env", []) or []
+        self._wallclock_only = any(str(item).startswith("OMP_NUM_THREADS=") for item in env)
+        if self._wallclock_only:
+            # OpenMP threads accumulate CPU time; use wall clock as the limit.
+            self._max_real_time = self._max_cpu_time
+            self._max_cpu_time = max(self._max_cpu_time * psutil.cpu_count(), self._max_real_time)
 
         if self._spj_version and self._spj_config:
             self._spj_exe = os.path.join(SPJ_EXE_DIR,
