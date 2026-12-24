@@ -5,7 +5,7 @@
 #include <stdio.h>
 
 // (ver >> 16) & 0xff, (ver >> 8) & 0xff, ver & 0xff  -> real version
-#define VERSION 0x020101
+#define VERSION 0x020200
 
 #define UNLIMITED -1
 
@@ -15,11 +15,13 @@
     {\
         LOG_ERROR(error_code);  \
         _result->error = error_code; \
+        _result->result = SYSTEM_ERROR; \
         log_close(log_fp);  \
         return; \
     }
 
-#define ARGS_MAX_NUMBER 256
+// the path of the program, up to 255 arguments and NULL
+#define ARGS_MAX_NUMBER 257
 #define ENV_MAX_NUMBER 256
 
 
@@ -47,6 +49,11 @@ struct config {
     int max_process_number;
     long max_output_size;
     int memory_limit_check_only;
+    // no other process runs as this uid, so everything that runs as it can be killed at the end
+    int exclusive_uid;
+    // the total size of the files the program may keep in writable_dir, NULL if it is not limited
+    char *writable_dir;
+    long max_dir_size;
     char *exe_path;
     char *input_path;
     char *output_path;
@@ -55,6 +62,8 @@ struct config {
     char *env[ENV_MAX_NUMBER];
     char *log_path;
     char *seccomp_rule_name;
+    // the child reports here that it failed before running the program, closed by execve
+    int failure_fd;
     uid_t uid;
     gid_t gid;
 };

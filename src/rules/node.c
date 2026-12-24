@@ -6,11 +6,12 @@
 #include <errno.h>
 
 #include "../runner.h"
+#include "thread_only.h"
+#include "shared_resources.h"
 
 
-int node_seccomp_rules(struct config *_config) {
-    int syscalls_blacklist[] = {SCMP_SYS(socket),
-                                SCMP_SYS(fork), SCMP_SYS(vfork),
+static int _node_seccomp_rules(uint32_t socket_action) {
+    int syscalls_blacklist[] = {SCMP_SYS(fork), SCMP_SYS(vfork),
                                 SCMP_SYS(kill), 
 #ifdef __NR_execveat
                                 SCMP_SYS(execveat)
@@ -24,13 +25,33 @@ int node_seccomp_rules(struct config *_config) {
         return LOAD_SECCOMP_FAILED;
     }
     for (int i = 0; i < syscalls_blacklist_length; i++) {
-        if (seccomp_rule_add(ctx, SCMP_ACT_KILL, syscalls_blacklist[i], 0) != 0) {
+        if (seccomp_rule_add(ctx, SCMP_ACT_KILL_PROCESS, syscalls_blacklist[i], 0) != 0) {
             return LOAD_SECCOMP_FAILED;
         }
+    }
+    if (seccomp_rule_add(ctx, socket_action, SCMP_SYS(socket), 0) != 0) {
+        return LOAD_SECCOMP_FAILED;
+    }
+    if (deny_shared_resources(ctx) != SUCCESS) {
+        return LOAD_SECCOMP_FAILED;
+    }
+    if (allow_threads_only(ctx, false) != SUCCESS) {
+        return LOAD_SECCOMP_FAILED;
     }
     if (seccomp_load(ctx) != 0) {
         return LOAD_SECCOMP_FAILED;
     }
     seccomp_release(ctx);
     return 0;
+}
+
+
+int node_seccomp_rules(struct config *_config) {
+    return _node_seccomp_rules(SCMP_ACT_KILL_PROCESS);
+}
+
+
+int java_seccomp_rules(struct config *_config) {
+    // the JVM looks up the name of the user when it starts, for which libc tries to connect to nscd
+    return _node_seccomp_rules(SCMP_ACT_ERRNO(EACCES));
 }
