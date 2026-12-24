@@ -365,6 +365,7 @@
       },
       handleUsersCSV (file) {
         papa.parse(file, {
+          skipEmptyLines: true,
           complete: (results) => {
             let data = results.data.filter(user => {
               return user[0] && user[1] && user[2] && user[3]
@@ -378,9 +379,11 @@
             this.uploadUsersPage = data.slice(0, this.uploadUsersPageSize)
           },
           error: (error) => {
-            this.$error(error)
+            this.$error(error.message)
           }
         })
+        // only read it here, otherwise el-upload would send the file with the passwords to the address of this page
+        return false
       },
       handleUsersUpload () {
         api.importUsers(this.uploadUsers).then(res => {

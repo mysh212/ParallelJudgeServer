@@ -51,7 +51,32 @@
         this.currentValue = this.editor.getValue()
       })
 
+      // Simditor leaves the preview of a refused image in the text, where it looks like an uploaded one
+      this.editor.uploader.on('uploadsuccess', (e, file, result) => {
+        if (file.inline && result.success === false) {
+          this.removeImage(file.img)
+        }
+      })
+      this.editor.uploader.on('uploaderror', (e, file, xhr) => {
+        if (file.inline) {
+          this.removeImage(file.img)
+          if (!xhr.responseText && xhr.statusText !== 'abort') {
+            this.$error(this.$i18n.t('m.Network_Error'))
+          }
+        }
+      })
+
       this.editor.setValue(this.value)
+    },
+    methods: {
+      removeImage ($img) {
+        const $mask = $img.data('mask')
+        if ($mask) {
+          $mask.remove()
+        }
+        $img.remove()
+        this.editor.trigger('valuechanged')
+      }
     },
     watch: {
       'value' (val) {

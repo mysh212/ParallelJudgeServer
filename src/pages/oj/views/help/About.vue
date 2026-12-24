@@ -38,7 +38,7 @@
 </template>
 
 <script>
-  import utils from '@/utils/utils'
+  import api from '@oj/api'
 
   export default {
     data () {
@@ -47,9 +47,10 @@
       }
     },
     beforeRouteEnter (to, from, next) {
-      utils.getLanguages().then(languages => {
+      // not utils.getLanguages, its cache may still have the versions before an upgrade
+      api.getLanguages().then(res => {
         next(vm => {
-          vm.languages = languages
+          vm.languages = res.data.data.languages
         })
       })
     }

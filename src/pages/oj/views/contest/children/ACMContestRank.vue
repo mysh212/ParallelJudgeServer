@@ -236,6 +236,7 @@
           seriesData.push({
             name: rank.user.username,
             type: 'line',
+            encode: {x: 0, y: 1, tooltip: 1},
             data
           })
         })
@@ -308,11 +309,10 @@
         })
       },
       parseTotalTime (totalTime) {
-        let m = moment.duration(totalTime, 's')
-        return [Math.floor(m.asHours()), m.minutes(), m.seconds()].join(':')
+        return time.secondFormat(totalTime)
       },
       downloadRankCSV () {
-        utils.downloadFile(`contest_rank?download_csv=1&contest_id=${this.$route.params.contestID}&force_refrash=${this.forceUpdate ? '1' : '0'}`)
+        utils.downloadFile(`contest_rank?download_csv=1&contest_id=${this.$route.params.contestID}&force_refresh=${this.forceUpdate ? '1' : '0'}`)
       }
     }
   }

@@ -56,6 +56,8 @@ UploadFile = (function (_super) {
 
       var formData = new FormData();
       formData.append('file', this.files[0]);
+      // otherwise choosing the same file again would not be a change
+      this.value = '';
       $.ajax({
         url: '/api/admin/upload_file',
         type: 'POST',
@@ -65,9 +67,10 @@ UploadFile = (function (_super) {
         contentType: false
       }).done(function (res) {
         if (!res.success) {
-          alert("upload file failed")
+          alert(res.msg || "upload file failed")
         } else {
-          let link = '<a target="_blank" className="simditor-attach-link" href="' + res.file_path + '">' + res.file_name + '</a>'
+          // the name of a file may contain HTML
+          let link = $('<a target="_blank" class="simditor-attach-link"></a>').attr('href', res.file_path).text(res.file_name)[0].outerHTML
           _this.editor.setValue(_this.editor.getValue() + link)
         }
       }).fail(function (res) {

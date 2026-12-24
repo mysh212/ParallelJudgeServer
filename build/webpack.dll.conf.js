@@ -16,7 +16,7 @@ const vendors = [
   'vue/dist/vue.esm.js',
   'vue-router',
   'vuex',
-  'axios',
+  'axios/dist/axios.min.js',
   'moment',
   'raven-js',
   'browser-detect'

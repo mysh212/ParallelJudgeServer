@@ -1,4 +1,9 @@
 export const m = {
+  // errors of requests
+  Network_Error: 'Network error, please check your connection and try again',
+  Server_Error: 'The server can not answer now, please try again later',
+  File_Too_Large: 'The file is too large',
+  TFA_Required: 'Please enter the code from your TFA app',
   // 404.vue
   Go_Home: 'Go Home',
   // Problem.vue
@@ -112,6 +117,7 @@ export const m = {
   Problems: 'Problems',
   Announcements: 'Announcements',
   Submissions: 'Submissions',
+  Problem_Submissions: 'Problem Submissions',
   Rankings: 'Rankings',
   Overview: 'Overview',
   Admin_Helper: 'Admin Helper',

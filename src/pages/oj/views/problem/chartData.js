@@ -35,6 +35,7 @@ const pie = {
       label: {
         normal: {
           position: 'inner',
+          color: '#fff',
           show: true,
           formatter: '{b}: {c}\n {d}%',
           textStyle: {
@@ -88,6 +89,7 @@ const largePie = {
       name: 'Summary',
       type: 'pie',
       radius: '30%',
+      selectedMode: 'single',
       center: ['50%', '55%'],
       itemStyle: {
         normal: {color: getItemColor}
@@ -99,6 +101,7 @@ const largePie = {
       label: {
         normal: {
           position: 'inner',
+          color: '#fff',
           formatter: '{b}: {c}\n {d}%'
         }
       }

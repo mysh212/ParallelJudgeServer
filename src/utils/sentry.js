@@ -16,7 +16,7 @@ const options = {
 }
 
 Raven
-  .config('https://6234a51e61a743b089ed64c51d2f6ea9@sentry.io/258234', options)
+  .config(process.env.SENTRY_DSN, options)
   .addPlugin(RavenVue, Vue)
   .install()
 

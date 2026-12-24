@@ -78,6 +78,20 @@ export const m = {
   Use_Special_Judge: '使用 Special Judge',
   Special_Judge_Code: 'Special Judge Code',
   SPJ_language: 'SPJ language',
+  Checker: '比對方式',
+  Checker_default: '忽略空行與行尾空白',
+  Checker_strict: '完全相同,只忽略檔尾空白',
+  Checker_wcmp: '逐個字詞比對',
+  Checker_casewcmp: '逐個字詞比對,不分大小寫',
+  Checker_lcmp: '逐行比對字詞',
+  Checker_fcmp: '逐行完全相同',
+  Checker_ncmp: '整數序列',
+  Checker_uncmp: '整數序列,不計順序',
+  Checker_rcmp4: '浮點數,誤差 1e-4',
+  Checker_rcmp6: '浮點數,誤差 1e-6',
+  Checker_rcmp9: '浮點數,誤差 1e-9',
+  Checker_nyesno: 'YES / NO 序列,不分大小寫',
+  SPJ_Tip: '參數依序為輸入、輸出。只有包含 testlib.h 的 C++ 程式碼會另外得到第三個參數：答案。回傳 0 表示通過，1 或 2 表示答案錯誤。使用 testlib 的 checker 時，請把 .out 檔一起放進壓縮檔。',
   Compile: '編譯',
   TestCase: '測資',
   IOMode: 'IO 類型',
@@ -106,5 +120,16 @@ export const m = {
   DashBoardJudge_Server: 'Judge 伺服器',
   HTTPS_Status: 'HTTPS 狀態',
   Force_HTTPS: '強制 HTTPS',
-  CDN_HOST: 'CDN HOST'
+  CDN_HOST: 'CDN HOST',
+  // Problem.vue, ProblemList.vue
+  Edit_Problem: '編輯題目',
+  Add_Problem: '新增題目',
+  Tag: '標籤',
+  New_Tag: '新增標籤',
+  Contest_Problem_List: '比賽題目列表',
+  // Login.vue
+  Welcome_to_Login: '歡迎登入 OnlineJudge 後台管理系統',
+  GO: '登入',
+  username: '使用者名稱',
+  password: '密碼'
 }

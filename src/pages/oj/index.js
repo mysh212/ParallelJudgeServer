@@ -19,8 +19,9 @@ import '@/styles/index.less'
 import highlight from '@/plugins/highlight'
 import katex from '@/plugins/katex'
 import filters from '@/utils/filters.js'
+import utils from '@/utils/utils'
 
-import ECharts from 'vue-echarts/components/ECharts.vue'
+import ECharts from '@oj/components/ECharts.vue'
 import 'echarts/lib/chart/bar'
 import 'echarts/lib/chart/line'
 import 'echarts/lib/chart/pie'
@@ -45,10 +46,12 @@ Vue.use(iView, {
 Vue.use(VueClipboard)
 Vue.use(highlight)
 Vue.use(katex)
-Vue.use(VueAnalytics, {
-  id: GOOGLE_ANALYTICS_ID,
-  router
-})
+if (GOOGLE_ANALYTICS_ID) {
+  Vue.use(VueAnalytics, {
+    id: GOOGLE_ANALYTICS_ID,
+    router
+  })
+}
 
 Vue.component('ECharts', ECharts)
 Vue.component(VerticalMenu.name, VerticalMenu)
@@ -59,8 +62,9 @@ Vue.component(Panel.name, Panel)
 Vue.prototype.$Message.config({
   duration: 2
 })
-Vue.prototype.$error = (s) => Vue.prototype.$Message.error(s)
-Vue.prototype.$info = (s) => Vue.prototype.$Message.info(s)
-Vue.prototype.$success = (s) => Vue.prototype.$Message.success(s)
+// iView shows messages as HTML, but answers of the server may quote what a user sent
+Vue.prototype.$error = (s) => Vue.prototype.$Message.error(utils.escapeHTML(s))
+Vue.prototype.$info = (s) => Vue.prototype.$Message.info(utils.escapeHTML(s))
+Vue.prototype.$success = (s) => Vue.prototype.$Message.success(utils.escapeHTML(s))
 
 new Vue(Vue.util.extend({router, store, i18n}, App)).$mount('#app')

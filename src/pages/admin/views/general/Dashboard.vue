@@ -82,7 +82,7 @@
             <p>Details: </p>
             <div class="release-body">
               <ul v-for="detail in release.details" :key="detail">
-                <li v-html="detail"></li>
+                <li>{{detail | plainText}}</li>
               </ul>
             </div>
           </el-collapse-item>
@@ -150,10 +150,16 @@
         let session = sessions[0]
         if (sessions.length > 1) {
           session = sessions.filter(s => !s.current_session).sort((a, b) => {
-            return a.last_activity < b.last_activity
+            return new Date(b.last_activity) - new Date(a.last_activity)
           })[0]
         }
         this.session = session
+      }
+    },
+    filters: {
+      // the notes are downloaded from another site, do not run their HTML here
+      plainText (html) {
+        return new window.DOMParser().parseFromString(html, 'text/html').body.textContent
       }
     },
     computed: {

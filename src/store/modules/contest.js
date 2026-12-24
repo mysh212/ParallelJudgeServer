@@ -1,10 +1,13 @@
 import moment from 'moment'
 import types from '../types'
 import api from '@oj/api'
+import time from '@/utils/time'
 import { CONTEST_STATUS, USER_TYPE, CONTEST_TYPE } from '@/utils/constants'
 
 const state = {
   now: moment(),
+  // time of the server minus time of this computer in ms
+  clockOffset: 0,
   access: false,
   rankLimit: 30,
   forceUpdate: false,
@@ -83,12 +86,10 @@ const getters = {
       if (duration.weeks() > 0) {
         return 'Start At ' + duration.humanize()
       }
-      let texts = [Math.floor(duration.asHours()), duration.minutes(), duration.seconds()]
-      return '-' + texts.join(':')
+      return '-' + time.secondFormat(duration.asSeconds())
     } else if (getters.contestStatus === CONTEST_STATUS.UNDERWAY) {
       let duration = moment.duration(getters.contestEndTime.diff(state.now, 'seconds'), 'seconds')
-      let texts = [Math.floor(duration.asHours()), duration.minutes(), duration.seconds()]
-      return '-' + texts.join(':')
+      return '-' + time.secondFormat(duration.asSeconds())
     } else {
       return 'Ended'
     }
@@ -115,7 +116,7 @@ const mutations = {
     state.access = payload.access
   },
   [types.CLEAR_CONTEST] (state) {
-    state.contest = {created_by: {}}
+    state.contest = {created_by: {}, contest_type: CONTEST_TYPE.PUBLIC}
     state.contestProblems = []
     state.access = false
     state.itemVisible = {
@@ -127,9 +128,11 @@ const mutations = {
   },
   [types.NOW] (state, payload) {
     state.now = payload.now
+    state.clockOffset = payload.now.valueOf() - Date.now()
   },
-  [types.NOW_ADD_1S] (state) {
-    state.now = moment(state.now.add(1, 's'))
+  [types.UPDATE_NOW] (state) {
+    // browsers slow down the timers of pages in the background, so the calls can not be counted
+    state.now = moment(Date.now() + state.clockOffset)
   }
 }
 

@@ -54,7 +54,7 @@
   export default {
     mixins: [FormMixin],
     data () {
-      const oldPasswordCheck = [{required: true, trigger: 'blur', min: 6, max: 20}]
+      const oldPasswordCheck = [{required: true, trigger: 'blur'}]
       const tfaCheck = [{required: true, trigger: 'change'}]
       const CheckAgainPassword = (rule, value, callback) => {
         if (value !== this.formPassword.new_password) {
@@ -113,8 +113,14 @@
         }
       }
     },
-    mounted () {
-      this.formEmail.old_email = this.$store.getters.user.email || ''
+    watch: {
+      // after a reload of the page the user is only known later
+      '$store.getters.user.email': {
+        immediate: true,
+        handler (email) {
+          this.formEmail.old_email = email || ''
+        }
+      }
     },
     methods: {
       changePassword () {
@@ -153,7 +159,9 @@
             this.visible.emailAlert = true
             this.$success('Change email successfully')
             this.$refs.formEmail.resetFields()
+            this.$store.dispatch('getProfile')
           }, res => {
+            this.loading.btnEmail = false
             if (res.data.data === 'tfa_required') {
               this.visible.tfaRequired = true
             }
