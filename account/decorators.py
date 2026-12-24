@@ -112,6 +112,8 @@ def check_contest_permission(check_type="details"):
             # Anonymous
             if not user.is_authenticated:
                 return self.error("Please login first.")
+            if user.is_disabled:
+                return self.error("Your account is disabled")
 
             # creator or owner
             if user.is_contest_admin(self.contest):

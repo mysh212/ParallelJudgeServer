@@ -51,17 +51,25 @@ class FPSParser(object):
                 unit = item.attrib.get("unit", "s")
                 if unit not in ["s", "ms"]:
                     raise ValueError("Invalid time limit unit")
-                problem["time_limit"]["unit"] = item.attrib.get("unit", "s")
-                value = int(item.text)
+                # e.g. 1.000 or 0.5
+                value = float(item.text)
+                if unit == "s" and not value.is_integer():
+                    unit = "ms"
+                    value *= 1000
+                value = round(value)
                 if value <= 0:
                     raise ValueError("Invalid time limit value")
+                problem["time_limit"]["unit"] = unit
                 problem["time_limit"]["value"] = value
             elif tag == "memory_limit":
                 unit = item.attrib.get("unit", "MB")
                 if unit not in ["MB", "KB", "mb", "kb"]:
                     raise ValueError("Invalid memory limit unit")
-                problem["memory_limit"]["unit"] = unit.upper()
                 value = int(item.text)
+                if unit.upper() == "KB":
+                    # round up
+                    value = -(-value // 1024)
+                problem["memory_limit"]["unit"] = "MB"
                 if value <= 0:
                     raise ValueError("Invalid memory limit value")
                 problem["memory_limit"]["value"] = value
@@ -95,12 +103,12 @@ class FPSParser(object):
             elif tag == "test_input":
                 if not test_case_start:
                     raise ValueError("Invalid xml, error 'test_input' tag order")
-                problem["test_cases"].append({"input": item.text, "output": None})
+                problem["test_cases"].append({"input": item.text or "", "output": ""})
                 test_case_start = False
             elif tag == "test_output":
                 if test_case_start:
                     raise ValueError("Invalid xml, error 'test_output' tag order")
-                problem["test_cases"][-1]["output"] = item.text
+                problem["test_cases"][-1]["output"] = item.text or ""
                 test_case_start = True
 
         return problem
@@ -111,12 +119,15 @@ class FPSHelper(object):
         _problem = copy.deepcopy(problem)
         for img in _problem["images"]:
             name = "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(12))
-            ext = os.path.splitext(img["src"])[1]
+            ext = os.path.splitext(img["src"])[1].lower()
+            if ext not in (".gif", ".jpg", ".jpeg", ".bmp", ".png", ".webp"):
+                # the file is served by this site, so it must not be a page
+                ext = ".png"
             file_name = name + ext
             with open(os.path.join(base_dir, file_name), "wb") as f:
                 f.write(img["blob"])
-            for item in ["description", "input", "output"]:
-                _problem[item] = _problem[item].replace(img["src"], os.path.join(base_url, file_name))
+            for item in ["description", "input", "output", "hint"]:
+                _problem[item] = (_problem[item] or "").replace(img["src"], os.path.join(base_url, file_name))
         return _problem
 
     # {
@@ -135,26 +146,29 @@ class FPSHelper(object):
         spj = problem.get("spj", {})
         test_cases = {}
         for index, item in enumerate(problem["test_cases"]):
-            input_content = item.get("input")
-            output_content = item.get("output")
-            if input_content:
-                with open(os.path.join(base_dir, str(index + 1) + ".in"), "w", encoding="utf-8") as f:
-                    f.write(input_content)
-            if output_content:
-                with open(os.path.join(base_dir, str(index + 1) + ".out"), "w", encoding="utf-8") as f:
+            input_content = item["input"].encode("utf-8")
+            output_content = item["output"].encode("utf-8")
+            with open(os.path.join(base_dir, str(index + 1) + ".in"), "wb") as f:
+                f.write(input_content)
+            if output_content or not spj:
+                with open(os.path.join(base_dir, str(index + 1) + ".out"), "wb") as f:
                     f.write(output_content)
             if spj:
                 one_info = {
                     "input_size": len(input_content),
                     "input_name": f"{index + 1}.in"
                 }
+                if output_content:
+                    # testlib checkers need it
+                    one_info["output_size"] = len(output_content)
+                    one_info["output_name"] = f"{index + 1}.out"
             else:
                 one_info = {
                     "input_size": len(input_content),
                     "input_name": f"{index + 1}.in",
                     "output_size": len(output_content),
                     "output_name": f"{index + 1}.out",
-                    "stripped_output_md5": hashlib.md5(output_content.rstrip().encode("utf-8")).hexdigest()
+                    "stripped_output_md5": hashlib.md5(output_content.rstrip()).hexdigest()
                 }
             test_cases[index] = one_info
         info = {

@@ -5,9 +5,8 @@ import re
 import shutil
 import smtplib
 import time
-from datetime import datetime
+from datetime import datetime, timezone as dt_timezone
 
-import pytz
 import requests
 from django.conf import settings
 from django.utils import timezone
@@ -36,7 +35,7 @@ class SMTPAPI(APIView):
         smtp = SysOptions.smtp_config
         if not smtp:
             return self.success(None)
-        smtp.pop("password")
+        smtp.pop("password", None)
         return self.success(smtp)
 
     @super_admin_required
@@ -52,7 +51,8 @@ class SMTPAPI(APIView):
         data = request.data
         for item in ["server", "port", "email", "tls"]:
             smtp[item] = data[item]
-        if "password" in data:
+        # the front end sends an empty one if it was not changed
+        if data.get("password"):
             smtp["password"] = data["password"]
         SysOptions.smtp_config = smtp
         return self.success()
@@ -146,7 +146,8 @@ class JudgeServerHeartbeatAPI(CSRFExemptAPIView):
             server.service_url = data["service_url"]
             server.ip = request.ip
             server.last_heartbeat = timezone.now()
-            server.save(update_fields=["judger_version", "cpu_core", "memory_usage", "service_url", "ip", "last_heartbeat"])
+            server.save(update_fields=["judger_version", "cpu_core", "memory_usage", "cpu_usage", "service_url", "ip",
+                                       "last_heartbeat"])
         except JudgeServer.DoesNotExist:
             JudgeServer.objects.create(hostname=data["hostname"],
                                        judger_version=data["judger_version"],
@@ -187,6 +188,8 @@ class TestCasePruneAPI(APIView):
     def delete(self, request):
         test_case_id = request.GET.get("id")
         if test_case_id:
+            if not re.match(r"^[a-zA-Z0-9]+\Z", test_case_id):
+                return self.error("Invalid id")
             self.delete_one(test_case_id)
             return self.success()
         for id in self.get_orphan_ids():
@@ -199,7 +202,15 @@ class TestCasePruneAPI(APIView):
         disk_ids = os.listdir(settings.TEST_CASE_DIR)
         test_case_re = re.compile(r"^[a-zA-Z0-9]{32}$")
         disk_ids = filter(lambda f: test_case_re.match(f), disk_ids)
-        return list(set(disk_ids) - set(db_ids))
+        return [id for id in set(disk_ids) - set(db_ids) if not TestCasePruneAPI.is_new(id)]
+
+    @staticmethod
+    def is_new(id):
+        # it may belong to a problem that somebody is still editing
+        try:
+            return time.time() - os.path.getmtime(os.path.join(settings.TEST_CASE_DIR, id)) < 24 * 3600
+        except FileNotFoundError:
+            return False
 
     @staticmethod
     def delete_one(id):
@@ -226,7 +237,7 @@ class DashboardInfoAPI(APIView):
     def get(self, request):
         today = datetime.today()
         today_submission_count = Submission.objects.filter(
-            create_time__gte=datetime(today.year, today.month, today.day, 0, 0, tzinfo=pytz.UTC)).count()
+            create_time__gte=datetime(today.year, today.month, today.day, 0, 0, tzinfo=dt_timezone.utc)).count()
         recent_contest_count = Contest.objects.exclude(end_time__lt=timezone.now()).count()
         judge_server_count = len(list(filter(lambda x: x.status == "normal", JudgeServer.objects.all())))
         return self.success({

@@ -68,7 +68,7 @@ class EditContestAnnouncementSerializer(serializers.Serializer):
 
 class ContestPasswordVerifySerializer(serializers.Serializer):
     contest_id = serializers.IntegerField()
-    password = serializers.CharField(max_length=30, required=True)
+    password = serializers.CharField(max_length=32, required=True)
 
 
 class ACMContestRankSerializer(serializers.ModelSerializer):

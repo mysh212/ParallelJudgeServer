@@ -4,14 +4,13 @@ import zipfile
 from ipaddress import ip_network
 
 import dateutil.parser
+from django.db import transaction
 from django.http import FileResponse
 
 from account.decorators import check_contest_permission, ensure_created_by
 from account.models import User
 from submission.models import Submission, JudgeStatus
 from utils.api import APIView, validate_serializer
-from utils.cache import cache
-from utils.constants import CacheKey
 from utils.shortcuts import rand_str
 from utils.tasks import delete_files
 from ..models import Contest, ContestAnnouncement, ACMContestRank
@@ -19,6 +18,7 @@ from ..serializers import (ContestAnnouncementSerializer, ContestAdminSerializer
                            CreateConetestSeriaizer, CreateContestAnnouncementSerializer,
                            EditConetestSeriaizer, EditContestAnnouncementSerializer,
                            ACMContesHelperSerializer, )
+from ..utils import clear_contest_rank
 
 
 class ContestAPI(APIView):
@@ -60,8 +60,7 @@ class ContestAPI(APIView):
             except ValueError:
                 return self.error(f"{ip_range} is not a valid cidr network")
         if not contest.real_time_rank and data.get("real_time_rank"):
-            cache_key = f"{CacheKey.contest_rank_cache}:{contest.id}"
-            cache.delete(cache_key)
+            clear_contest_rank(contest.id)
 
         for k, v in data.items():
             setattr(contest, k, v)
@@ -162,6 +161,7 @@ class ContestAnnouncementAPI(APIView):
 class ACMContestHelper(APIView):
     @check_contest_permission(check_type="ranks")
     def get(self, request):
+        ensure_created_by(self.contest, request.user)
         ranks = ACMContestRank.objects.filter(contest=self.contest, accepted_number__gt=0) \
             .values("id", "user__username", "user__userprofile__real_name", "submission_info")
         results = []
@@ -183,15 +183,18 @@ class ACMContestHelper(APIView):
     @validate_serializer(ACMContesHelperSerializer)
     def put(self, request):
         data = request.data
-        try:
-            rank = ACMContestRank.objects.get(pk=data["rank_id"])
-        except ACMContestRank.DoesNotExist:
-            return self.error("Rank id does not exist")
-        problem_rank_status = rank.submission_info.get(data["problem_id"])
-        if not problem_rank_status:
-            return self.error("Problem id does not exist")
-        problem_rank_status["checked"] = data["checked"]
-        rank.save(update_fields=("submission_info",))
+        ensure_created_by(self.contest, request.user)
+        # the judge may update the same rank
+        with transaction.atomic():
+            try:
+                rank = ACMContestRank.objects.select_for_update().get(pk=data["rank_id"], contest=self.contest)
+            except ACMContestRank.DoesNotExist:
+                return self.error("Rank id does not exist")
+            problem_rank_status = rank.submission_info.get(data["problem_id"])
+            if not problem_rank_status:
+                return self.error("Problem id does not exist")
+            problem_rank_status["checked"] = data["checked"]
+            rank.save(update_fields=("submission_info",))
         return self.success()
 
 

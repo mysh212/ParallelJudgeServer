@@ -2,3 +2,9 @@ venv
 .idea
 .git
 .DS_Store
+# local data and secrets
+data/config
+data/log
+data/ssl
+data/test_case
+data/public/upload

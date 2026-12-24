@@ -21,7 +21,9 @@ class APITokenAuthMiddleware(MiddlewareMixin):
 
 class SessionRecordMiddleware(MiddlewareMixin):
     def process_request(self, request):
-        request.ip = request.META.get(settings.IP_HEADER, request.META.get("REMOTE_ADDR"))
+        ip = request.META.get(settings.IP_HEADER, request.META.get("REMOTE_ADDR"))
+        # In a list like X-Forwarded-For only the last item was added by our proxy, clients can choose the others
+        request.ip = ip.split(",")[-1].strip() if ip else ip
         if request.user.is_authenticated:
             session = request.session
             session["user_agent"] = request.META.get("HTTP_USER_AGENT", "")
@@ -30,14 +32,15 @@ class SessionRecordMiddleware(MiddlewareMixin):
             user_sessions = request.user.session_keys
             if session.session_key not in user_sessions:
                 user_sessions.append(session.session_key)
-                request.user.save()
+                request.user.save(update_fields=["session_keys"])
 
 
 class AdminRoleRequiredMiddleware(MiddlewareMixin):
     def process_request(self, request):
         path = request.path_info
         if path.startswith("/admin/") or path.startswith("/api/admin/"):
-            if not (request.user.is_authenticated and request.user.is_admin_role()):
+            user = request.user
+            if not (user.is_authenticated and user.is_admin_role() and not user.is_disabled):
                 return JSONResponse.response({"error": "login-required", "data": "Please login in first"})
 
 

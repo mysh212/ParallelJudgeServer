@@ -67,20 +67,42 @@ class UserSerializer(serializers.ModelSerializer):
                   "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled"]
 
 
+class PublicUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["id", "username", "admin_type", "create_time"]
+
+
+def without_contest_problems(status):
+    # results of a running contest may still be hidden, see the contest APIs for what users may know
+    return {k: v for k, v in status.items() if k != "contest_problems"}
+
+
 class UserProfileSerializer(serializers.ModelSerializer):
     user = UserSerializer()
     real_name = serializers.SerializerMethodField()
+    acm_problems_status = serializers.SerializerMethodField()
+    oi_problems_status = serializers.SerializerMethodField()
 
     class Meta:
         model = UserProfile
         fields = "__all__"
 
     def __init__(self, *args, **kwargs):
-        self.show_real_name = kwargs.pop("show_real_name", False)
+        # private is for the owner of the profile
+        self.private = kwargs.pop("private", False)
         super(UserProfileSerializer, self).__init__(*args, **kwargs)
+        if not self.private:
+            self.fields["user"] = PublicUserSerializer()
 
     def get_real_name(self, obj):
-        return obj.real_name if self.show_real_name else None
+        return obj.real_name if self.private else None
+
+    def get_acm_problems_status(self, obj):
+        return without_contest_problems(obj.acm_problems_status)
+
+    def get_oi_problems_status(self, obj):
+        return without_contest_problems(obj.oi_problems_status)
 
 
 class EditUserSerializer(serializers.Serializer):
@@ -88,7 +110,8 @@ class EditUserSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=32)
     real_name = serializers.CharField(max_length=32, allow_blank=True, allow_null=True)
     password = serializers.CharField(min_length=6, allow_blank=True, required=False, default=None)
-    email = serializers.EmailField(max_length=64)
+    # generated users have none, the view checks a new one
+    email = serializers.CharField(max_length=64, allow_blank=True, allow_null=True)
     admin_type = serializers.ChoiceField(choices=(AdminType.REGULAR_USER, AdminType.ADMIN, AdminType.SUPER_ADMIN))
     problem_permission = serializers.ChoiceField(choices=(ProblemPermission.NONE, ProblemPermission.OWN,
                                                           ProblemPermission.ALL))
@@ -140,4 +163,5 @@ class RankInfoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = UserProfile
-        fields = "__all__"
+        fields = ["id", "user", "avatar", "blog", "mood", "github", "school", "major", "language",
+                  "accepted_number", "total_score", "submission_number"]

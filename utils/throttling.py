@@ -3,7 +3,7 @@ import time
 
 class TokenBucket:
     """
-    注意：对于单个key的操作不是线程安全的
+    consume 使用 redis 锁，同一个 key 的并发请求不会超过限制
     """
     def __init__(self, key, capacity, fill_rate, default_capacity, redis_conn):
         """
@@ -52,6 +52,10 @@ class TokenBucket:
         return min(self._last_capacity + delta, self._capacity)
 
     def consume(self, num=1):
+        with self._redis_conn.lock(f"{self._key}:lock", timeout=10):
+            return self._consume(num)
+
+    def _consume(self, num):
         """
         消耗 num 个 token，返回是否成功
         :param num:

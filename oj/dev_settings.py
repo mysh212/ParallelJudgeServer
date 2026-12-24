@@ -6,7 +6,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.postgresql_psycopg2',
+        'ENGINE': 'django.db.backends.postgresql',
         'HOST': get_env('POSTGRES_HOST', '127.0.0.1'),
         'PORT': get_env('POSTGRES_PORT', '5435'),
         'NAME': get_env('POSTGRES_DB', 'onlinejudge'),
@@ -24,5 +24,8 @@ REDIS_CONF = {
 DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
+
+# the development server of the front end
+DEFAULT_CSRF_TRUSTED_ORIGINS = "http://localhost:8080,http://127.0.0.1:8080"
 
 DATA_DIR = f"{BASE_DIR}/data"

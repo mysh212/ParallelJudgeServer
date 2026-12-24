@@ -7,7 +7,7 @@ from utils.api import UsernameSerializer, serializers
 from utils.constants import Difficulty
 from utils.serializers import LanguageNameMultiChoiceField, SPJLanguageNameChoiceField, LanguageNameChoiceField
 
-from .models import Problem, ProblemRuleType, ProblemTag, ProblemIOMode
+from .models import Problem, ProblemChecker, ProblemRuleType, ProblemTag, ProblemIOMode, _default_io_mode
 from .utils import parse_problem_template
 
 
@@ -52,7 +52,7 @@ class CreateOrEditProblemSerializer(serializers.Serializer):
     input_description = serializers.CharField()
     output_description = serializers.CharField()
     samples = serializers.ListField(child=CreateSampleSerializer(), allow_empty=False)
-    test_case_id = serializers.CharField(max_length=32)
+    test_case_id = serializers.RegexField(r"^[A-Za-z0-9]{1,32}\Z")
     test_case_score = serializers.ListField(child=CreateTestCaseScoreSerializer(), allow_empty=True)
     time_limit = serializers.IntegerField(min_value=1, max_value=1000 * 60)
     memory_limit = serializers.IntegerField(min_value=1, max_value=1024)
@@ -60,6 +60,7 @@ class CreateOrEditProblemSerializer(serializers.Serializer):
     template = serializers.DictField(child=serializers.CharField(min_length=1))
     rule_type = serializers.ChoiceField(choices=[ProblemRuleType.ACM, ProblemRuleType.OI])
     io_mode = ProblemIOModeSerializer()
+    checker = serializers.ChoiceField(choices=ProblemChecker.choices(), default=ProblemChecker.default)
     spj = serializers.BooleanField()
     spj_language = SPJLanguageNameChoiceField(allow_blank=True, allow_null=True)
     spj_code = serializers.CharField(allow_blank=True, allow_null=True)
@@ -194,7 +195,7 @@ class ExportProblemSerializer(serializers.ModelSerializer):
         fields = ("display_id", "title", "description", "tags",
                   "input_description", "output_description",
                   "test_case_score", "hint", "time_limit", "memory_limit", "samples",
-                  "template", "spj", "rule_type", "source", "template")
+                  "template", "io_mode", "checker", "spj", "rule_type", "source", "template")
 
 
 class AddContestProblemSerializer(serializers.Serializer):
@@ -223,9 +224,10 @@ class TestCaseScoreSerializer(serializers.Serializer):
 
 
 class TemplateSerializer(serializers.Serializer):
-    prepend = serializers.CharField()
-    template = serializers.CharField()
-    append = serializers.CharField()
+    # exported templates often have empty parts, and white space matters in Python
+    prepend = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    template = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    append = serializers.CharField(allow_blank=True, trim_whitespace=False)
 
 
 class SPJSerializer(serializers.Serializer):
@@ -240,7 +242,7 @@ class AnswerSerializer(serializers.Serializer):
 
 class ImportProblemSerializer(serializers.Serializer):
     display_id = serializers.CharField(max_length=128)
-    title = serializers.CharField(max_length=128)
+    title = serializers.CharField(max_length=1024)
     description = FormatValueSerializer()
     input_description = FormatValueSerializer()
     output_description = FormatValueSerializer()
@@ -250,9 +252,12 @@ class ImportProblemSerializer(serializers.Serializer):
     memory_limit = serializers.IntegerField(min_value=1, max_value=10240)
     samples = serializers.ListField(child=CreateSampleSerializer())
     template = serializers.DictField(child=TemplateSerializer())
+    # not in files of older versions
+    io_mode = ProblemIOModeSerializer(default=_default_io_mode)
+    checker = serializers.ChoiceField(choices=ProblemChecker.choices(), default=ProblemChecker.default)
     spj = SPJSerializer(allow_null=True)
     rule_type = serializers.ChoiceField(choices=ProblemRuleType.choices())
-    source = serializers.CharField(max_length=200, allow_blank=True, allow_null=True)
+    source = serializers.CharField(max_length=256, allow_blank=True, allow_null=True)
     answers = serializers.ListField(child=AnswerSerializer())
     tags = serializers.ListField(child=serializers.CharField())
 

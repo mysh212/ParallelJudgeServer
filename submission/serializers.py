@@ -35,6 +35,7 @@ class SubmissionSafeModelSerializer(serializers.ModelSerializer):
 class SubmissionListSerializer(serializers.ModelSerializer):
     problem = serializers.SlugRelatedField(read_only=True, slug_field="_id")
     show_link = serializers.SerializerMethodField()
+    statistic_info = serializers.SerializerMethodField()
 
     def __init__(self, *args, **kwargs):
         self.user = kwargs.pop("user", None)
@@ -43,6 +44,10 @@ class SubmissionListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Submission
         exclude = ("info", "contest", "code", "ip")
+
+    def get_statistic_info(self, obj):
+        # everybody can read the list, but compile errors quote the source code
+        return {k: v for k, v in obj.statistic_info.items() if k != "err_info"}
 
     def get_show_link(self, obj):
         # 没传user或为匿名user

@@ -1,4 +1,7 @@
 import hashlib
+import os
+import tempfile
+import time
 from unittest import mock
 
 from django.conf import settings
@@ -36,6 +39,7 @@ class SMTPConfigTest(APITestCase):
                 "tls": True, "password": ""}
         resp = self.client.put(self.url, data=data)
         self.assertSuccess(resp)
+        self.assertEqual(SysOptions.smtp_config["password"], self.password)
 
     def test_edit_with_password(self):
         self.test_create_smtp_config()
@@ -100,9 +104,11 @@ class JudgeServerHeartbeatTest(APITestCase):
         self.test_new_heartbeat()
         data = self.data
         data["judger_version"] = "2.0.0"
+        data["cpu"] = 10
         resp = self.client.post(self.url, data=data, **self.headers)
         self.assertSuccess(resp)
         self.assertEqual(JudgeServer.objects.get(hostname=self.data["hostname"]).judger_version, data["judger_version"])
+        self.assertEqual(JudgeServer.objects.get(hostname=self.data["hostname"]).cpu_usage, 10)
 
 
 class JudgeServerAPITest(APITestCase):
@@ -154,6 +160,20 @@ class TestCasePruneAPITest(APITestCase):
         resp = self.client.delete(self.url)
         self.assertSuccess(resp)
         mocked_delete_one.assert_called_once_with(valid_id)
+
+    def test_new_test_cases_are_kept(self):
+        with tempfile.TemporaryDirectory() as tmp, self.settings(TEST_CASE_DIR=tmp):
+            for name, age in (("a" * 32, 25), ("b" * 32, 1)):
+                os.mkdir(os.path.join(tmp, name))
+                changed = time.time() - age * 3600
+                os.utime(os.path.join(tmp, name), (changed, changed))
+            self.assertSuccess(self.client.delete(self.url))
+            self.assertEqual(os.listdir(tmp), ["b" * 32])
+
+    @mock.patch("conf.views.TestCasePruneAPI.delete_one")
+    def test_delete_only_test_cases(self, mocked_delete_one):
+        self.assertFailed(self.client.delete(self.url + "?id=../public"), "Invalid id")
+        mocked_delete_one.assert_not_called()
 
 
 class ReleaseNoteAPITest(APITestCase):

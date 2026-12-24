@@ -2,6 +2,8 @@ import os
 import re
 import xlsxwriter
 
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction, IntegrityError
 from django.db.models import Q
 from django.http import HttpResponse
@@ -30,7 +32,9 @@ class UserAdminAPI(APIView):
         for user_data in data:
             if len(user_data) != 4 or len(user_data[0]) > 32:
                 return self.error(f"Error occurred while processing data '{user_data}'")
-            user_list.append(User(username=user_data[0], password=make_password(user_data[1]), email=user_data[2]))
+            # like in all other places, names that only differ in case would block each other from logging in
+            user_list.append(User(username=user_data[0].lower(), password=make_password(user_data[1]),
+                                  email=user_data[2].lower()))
 
         try:
             with transaction.atomic():
@@ -54,14 +58,21 @@ class UserAdminAPI(APIView):
             user = User.objects.get(id=data["id"])
         except User.DoesNotExist:
             return self.error("User does not exist")
-        if User.objects.filter(username=data["username"].lower()).exclude(id=user.id).exists():
+        if User.objects.filter(username__iexact=data["username"]).exclude(id=user.id).exists():
             return self.error("Username already exists")
-        if User.objects.filter(email=data["email"].lower()).exclude(id=user.id).exists():
-            return self.error("Email already exists")
+        email = (data["email"] or "").lower() or None
+        # imported users may have the same address or a wrong one, it must be possible to edit them nevertheless
+        if email and email != (user.email or "").lower():
+            try:
+                validate_email(email)
+            except ValidationError:
+                return self.error("Invalid email")
+            if User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
+                return self.error("Email already exists")
 
         pre_username = user.username
         user.username = data["username"].lower()
-        user.email = data["email"].lower()
+        user.email = email
         user.admin_type = data["admin_type"]
         user.is_disabled = data["is_disabled"]
 
@@ -180,7 +191,7 @@ class GenerateUserAPI(APIView):
         user_list = []
         for number in range(data["number_from"], data["number_to"] + 1):
             raw_password = rand_str(data["password_length"])
-            user = User(username=f"{data['prefix']}{number}{data['suffix']}", password=make_password(raw_password))
+            user = User(username=f"{data['prefix']}{number}{data['suffix']}".lower(), password=make_password(raw_password))
             user.raw_password = raw_password
             user_list.append(user)
 

@@ -1,9 +1,8 @@
 # OnlineJudge 2.0
 
-[![Python](https://img.shields.io/badge/python-3.8.0-blue.svg?style=flat-square)](https://www.python.org/downloads/release/python-362/)
-[![Django](https://img.shields.io/badge/django-3.2.9-blue.svg?style=flat-square)](https://www.djangoproject.com/)
-[![Django Rest Framework](https://img.shields.io/badge/django_rest_framework-3.12.0-blue.svg?style=flat-square)](http://www.django-rest-framework.org/)
-[![Build Status](https://travis-ci.org/QingdaoU/OnlineJudge.svg?branch=master)](https://travis-ci.org/QingdaoU/OnlineJudge)
+[![Python](https://img.shields.io/badge/python-3.12-blue.svg?style=flat-square)](https://www.python.org/)
+[![Django](https://img.shields.io/badge/django-5.2-blue.svg?style=flat-square)](https://www.djangoproject.com/)
+[![Django Rest Framework](https://img.shields.io/badge/django_rest_framework-3.18-blue.svg?style=flat-square)](http://www.django-rest-framework.org/)
 
 > #### An onlinejudge system based on Python and Vue. [Demo](https://qduoj.com)
 
@@ -17,7 +16,7 @@
 + Amazing charting and visualization
 + Template-problem support
 + More reasonable permission control
-+ Multi-language support: `C`, `C++`, `Java`, `Python2`, `Python3`
++ Multi-language support: `C`, `C++`, `OpenMP C++`, `Java`, `Python3`, `Golang`, `JavaScript`
 + Markdown & MathJax support
 + Contest participants IP limit(CIDR)
 
@@ -30,7 +29,40 @@ Main modules are available below:
 
 ## Installation
 
-Follow me:  [https://github.com/QingdaoU/OnlineJudgeDeploy/tree/2.0](https://github.com/QingdaoU/OnlineJudgeDeploy/tree/2.0)
+The image needs PostgreSQL 14 or later and Redis. [OnlineJudgeDeploy](https://github.com/QingdaoU/OnlineJudgeDeploy/tree/2.0)
+shows how the containers fit together, but its `postgres:10` is too old for this version.
+
+| variable | meaning |
+| --- | --- |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | database |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis, the password is optional but recommended |
+| `JUDGE_SERVER_TOKEN` | random secret, the same as `TOKEN` of the judge server. The container does not start without it |
+| `ROOT_PASSWORD` | password of the first user `root`. Without it a random one is written to the log of the container at the first start |
+| `FORCE_HTTPS` | redirect http to https |
+| `LOWER_IP_HEADER` | if there is a proxy in front: the header with the address of the client, in lower case, like `x_real_ip`. Otherwise all users share one limit for failed logins |
+| `CSRF_TRUSTED_ORIGINS` | only if a proxy changes the `Host` header: public addresses like `https://oj.example.com`, separated by commas. The website base URL in the admin page is always trusted |
+| `SENTRY_DSN` | send errors to your own Sentry project. Off by default |
+
+### Upgrading from a version with Django 3.2
+
+1. Back up the database, for example with `pg_dump`.
+2. If PostgreSQL is older than 14, start a new version with an empty data directory and restore the backup there.
+   A new image can not read the data directory of an older major version. With an old PostgreSQL the container stops
+   before it changes anything.
+3. Start the new image. It migrates the tables; users keep their passwords and sessions.
+4. The languages are stored in the database. To get new compiler options and labels, run the following, which
+   overwrites your own changes to the languages:
+   `python3 manage.py shell -c "from options.options import SysOptions; SysOptions.reset_languages()"`
+
+## Tests
+
+They need PostgreSQL and Redis, see `oj/dev_settings.py` for the variables and `init_db.sh` for containers.
+
+```bash
+pip install -r deploy/requirements.txt
+mkdir -p data/config && openssl rand -hex 32 > data/config/secret.key
+python manage.py test
+```
 
 ## Documents
 
