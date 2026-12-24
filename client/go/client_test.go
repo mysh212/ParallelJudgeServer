@@ -1,19 +1,25 @@
 package judge
 
 import (
+	"fmt"
+	"os"
 	"testing"
 )
 
 var client *Client
 
 func TestMain(m *testing.M) {
-	// 创建一个client。 这句代码等价于  New("http://127.0.0.1:12358", "YOUR_TOKEN_HERE", 0)
+	if os.Getenv("TOKEN") == "" {
+		fmt.Println("set the environment variable TOKEN to the token of the judge server")
+		os.Exit(1)
+	}
+	// 创建一个client。 这句代码等价于  New("http://127.0.0.1:12358", os.Getenv("TOKEN"), 0)
 	client = NewClient(
 		WithEndpointURL("http://127.0.0.1:12358"),
-		WithToken("YOUR_TOKEN_HERE"),
+		WithToken(os.Getenv("TOKEN")),
 		WithTimeout(0),
 	)
-	m.Run()
+	os.Exit(m.Run())
 }
 
 func TestClient_Ping(t *testing.T) {

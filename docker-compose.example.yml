@@ -1,25 +1,39 @@
-version: "3"
 services:
     judge_server:
-        image: registry.cn-hangzhou.aliyuncs.com/onlinejudge/judge_server
+        # needs the submodule: git submodule update --init
+        build: .
+        image: parallel-judge-server
         read_only: true
+        security_opt:
+            - no-new-privileges:true
         cap_drop:
             - SETPCAP
             - MKNOD
             - NET_BIND_SERVICE
+            - NET_RAW
+            - AUDIT_WRITE
             - SYS_CHROOT
             - SETFCAP
             - FSETID
+        # User programs must not be able to use up the resources of the host. One program runs per core, so on
+        # machines with many cores both limits have to be larger, see README.md
+        mem_limit: ${JUDGE_MEMORY:-4g}
+        memswap_limit: ${JUDGE_MEMORY:-4g}
+        pids_limit: ${JUDGE_PIDS:-4096}
         tmpfs:
-            - /tmp
+            - /tmp:size=256m,mode=700
+            # deleted at every start, has to allow running programs. Counts towards mem_limit.
+            - /judger:size=2g,mode=711,exec
         volumes:
             - $PWD/tests/test_case:/test_case:ro
+            # Docker on macOS ignores the permissions of shared folders, so programs could write here: use a named volume
             - $PWD/log:/log
             # - $PWD/server:/code:ro
-            - $PWD/run:/judger
         environment:
             - BACKEND_URL=http://backend:80/api/judge_server_heartbeat
-            - SERVICE_URL=http://judge-server:12358
-            - TOKEN=YOUR_TOKEN_HERE
+            - SERVICE_URL=http://judge-server:8080
+            # whoever knows the token can run programs here, choose a random one: openssl rand -hex 32
+            - TOKEN=${TOKEN:?set TOKEN to a random value in .env}
+        # Only for tests on this machine. The backend does not need it, it uses the docker network.
         ports:
-            - "0.0.0.0:12358:8080"
+            - "127.0.0.1:12358:8080"

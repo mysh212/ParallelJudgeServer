@@ -28,6 +28,8 @@ def server_info():
 
 def get_token():
     token = os.environ.get("TOKEN")
+    if token in ("YOUR_TOKEN_HERE", "CHANGE_THIS"):
+        raise JudgeClientError("env 'TOKEN' is the public example value, choose a random one")
     if token:
         return token
     else:

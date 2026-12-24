@@ -119,11 +119,11 @@ func (c *Client) request(method, path string, body io.Reader) (resp *Resp, err e
 	if err != nil {
 		return
 	}
+	defer httpResp.Body.Close()
 	b, err := ioutil.ReadAll(httpResp.Body)
 	if err != nil {
 		return
 	}
-	httpResp.Body.Close()
 	return parseResp(b)
 }
 
@@ -170,13 +170,14 @@ func (c *Client) SetOptions(options ...Option) {
 }
 
 func NewClient(options ...Option) *Client {
-	opts := DefaultOptions
+	// a copy, otherwise all clients would share the same options
+	opts := *DefaultOptions
 	for _, o := range options {
-		o(opts)
+		o(&opts)
 	}
 
 	return &Client{
-		opts: opts,
+		opts: &opts,
 		httpClient: &http.Client{
 			Timeout: opts.Timeout,
 		},

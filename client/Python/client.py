@@ -1,9 +1,11 @@
 import hashlib
 import json
+import os
+import sys
 
 import requests
 
-from .languages import c_lang_config, cpp_lang_config, java_lang_config, c_lang_spj_config, c_lang_spj_compile, py2_lang_config, py3_lang_config, go_lang_config, php_lang_config, js_lang_config, pcpp_lang_config
+from .languages import c_lang_config, cpp_lang_config, java_lang_config, c_lang_spj_config, c_lang_spj_compile, py3_lang_config, go_lang_config, js_lang_config, pcpp_lang_config
 
 
 class JudgeServerClientError(Exception):
@@ -29,7 +31,7 @@ class JudgeServerClient(object):
         return self._request(self.server_base_url + "/ping")
 
     def judge(self, src, language_config, max_cpu_time, max_memory, test_case_id=None, test_case=None, spj_version=None, spj_config=None,
-              spj_compile_config=None, spj_src=None, output=False):
+              spj_compile_config=None, spj_src=None, output=False, checker=None):
         if not (test_case or test_case_id) or (test_case and test_case_id):
             raise ValueError("invalid parameter")
 
@@ -44,6 +46,8 @@ class JudgeServerClient(object):
                 "spj_compile_config": spj_compile_config,
                 "spj_src": spj_src,
                 "output": output}
+        if checker:
+            data["checker"] = checker
         return self._request(self.server_base_url + "/judge", data=data)
 
     def compile_spj(self, src, spj_version, spj_compile_config):
@@ -53,7 +57,10 @@ class JudgeServerClient(object):
 
 
 if __name__ == "__main__":
-    token = "YOUR_TOKEN_HERE"
+    # run it with: TOKEN=... python3 -m client.Python.client
+    token = os.environ.get("TOKEN")
+    if not token:
+        sys.exit("set the environment variable TOKEN to the token of the judge server")
 
     c_src = r"""
     #include <stdio.h>
@@ -120,10 +127,6 @@ if __name__ == "__main__":
     }
     """
 
-    py2_src = """s = raw_input()
-s1 = s.split(" ")
-print int(s1[0]) + int(s1[1])"""
-
     py3_src = """s = input()
 s1 = s.split(" ")
 print(int(s1[0]) + int(s1[1]))"""
@@ -137,10 +140,6 @@ func main() {
     fmt.Scanf("%d %d", &a, &b)
     fmt.Printf("%d", a + b)
 }"""
-
-    php_src = """<?php
-fscanf(STDIN, "%d %d", $a, $b);
-print($a + $b);"""
 
     js_src = """const readline = require('readline');
 const rl = readline.createInterface({ input: process.stdin });
@@ -187,11 +186,6 @@ rl.on('line', (input) => {
                        spj_version="3", spj_config=c_lang_spj_config,
                        spj_compile_config=c_lang_spj_compile, spj_src=c_spj_src), "\n\n")
 
-    print("py2_judge")
-    print(client.judge(src=py2_src, language_config=py2_lang_config,
-                       max_cpu_time=1000, max_memory=128 * 1024 * 1024,
-                       test_case_id="normal", output=True), "\n\n")
-
     print("py3_judge")
     print(client.judge(src=py3_src, language_config=py3_lang_config,
                        max_cpu_time=1000, max_memory=128 * 1024 * 1024,
@@ -199,11 +193,6 @@ rl.on('line', (input) => {
 
     print("go_judge")
     print(client.judge(src=go_src, language_config=go_lang_config,
-                       max_cpu_time=1000, max_memory=128 * 1024 * 1024,
-                       test_case_id="normal", output=True), "\n\n")
-
-    print("php_judge")
-    print(client.judge(src=php_src, language_config=php_lang_config,
                        max_cpu_time=1000, max_memory=128 * 1024 * 1024,
                        test_case_id="normal", output=True), "\n\n")
 

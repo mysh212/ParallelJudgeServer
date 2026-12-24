@@ -1,0 +1,62 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    # the same system as in the Dockerfile
+    - name: Tests of the sandbox
+      run: |
+        docker run --rm -v "$PWD/Judger:/source:ro" debian:trixie-slim sh -ec '
+          apt-get update
+          apt-get install -y --no-install-recommends cmake make gcc g++ libc6-dev libseccomp-dev python3 \
+            golang-go nodejs default-jdk-headless
+          cp -R /source /judger
+          bash /judger/tests/runtest.sh'
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+
+    - run: pip install requests
+
+    - name: Unit tests
+      run: python -m unittest tests/test_checker.py tests/test_judge_client.py
+
+    - name: Start the judge server
+      run: |
+        export TOKEN=$(openssl rand -hex 32)
+        echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+        cp docker-compose.example.yml docker-compose.yml
+        docker compose up -d --build
+        timeout 120 sh -c 'until curl -s -o /dev/null http://127.0.0.1:12358/; do sleep 1; done'
+
+    - name: Integration tests
+      run: python tests/tests.py
+
+    - name: Logs
+      if: failure()
+      run: |
+        docker compose logs
+        sudo tail -n 100 log/*.log
