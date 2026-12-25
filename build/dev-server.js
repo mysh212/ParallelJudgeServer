@@ -1,4 +1,5 @@
 'use strict'
+require('./compat')
 require('./check-versions')()
 
 const config = require('../config')
