@@ -12,7 +12,7 @@
 
 
 FILE *log_open(const char *filename) {
-    FILE *log_fp = fopen(filename, "a");
+    FILE *log_fp = fopen(filename, "ae");
     if (log_fp == NULL) {
         fprintf(stderr, "can not open log file %s", filename);
     }
@@ -50,6 +50,14 @@ void log_write(int level, const char *source_filename, const int line, const FIL
     int count = snprintf(buffer, log_buffer_size,
                          "%s [%s] [%s:%s]%s\n",
                          LOG_LEVEL_NOTE[level], datetime, source_filename, line_str, log_buffer);
+    if (count < 0) {
+        return;
+    }
+    // snprintf returns the length of the whole message, even if it did not fit
+    if (count >= log_buffer_size) {
+        count = log_buffer_size - 1;
+        buffer[count - 1] = '\n';
+    }
     // fprintf(stderr, "%s", buffer);
     int log_fd = fileno((FILE *) log_fp);
     if (flock(log_fd, LOCK_EX) == 0) {

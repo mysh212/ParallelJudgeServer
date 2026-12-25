@@ -1,16 +1,14 @@
 #! /bin/bash
+# Needs Linux, root, cmake, gcc, g++, libseccomp-dev and Python 3. Installs to /usr/lib/judger.
 set -ex
-dir=$PWD
-python -V
+dir=$(cd "$(dirname "$0")" && pwd)
+python3 -V
 gcc -v
 g++ -v
 
-for py in python2 python3; do
-	cd $dir
-	rm -rf build && mkdir build && cd build && cmake ..
-	make
-	make install
-	cd ../bindings/Python && rm -rf build
-	$py setup.py install
-	cd ../../tests/Python_and_core && $py test.py
-done
+cd "$dir/.."
+rm -rf build && mkdir build && cd build && cmake ..
+make
+make install
+# the binding does not have to be installed
+cd "$dir/Python_and_core" && PYTHONPATH="$dir/../bindings/Python" python3 test.py

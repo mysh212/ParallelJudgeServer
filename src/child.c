@@ -15,6 +15,7 @@
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/mount.h>
+#include <sys/stat.h>
 
 #include "runner.h"
 #include "child.h"
@@ -33,6 +34,20 @@ void close_file(FILE *fp) {
 
 void child_process(FILE *log_fp, struct config *_config) {
     FILE *input_file = NULL, *output_file = NULL, *error_file = NULL;
+
+    // if the machine runs out of memory, the kernel must kill the user program and not the judge server
+    FILE *oom_file = fopen("/proc/self/oom_score_adj", "w");
+    if (oom_file == NULL || fputs("1000", oom_file) == EOF) {
+        LOG_WARNING(log_fp, "can not set oom_score_adj");
+    }
+    close_file(oom_file);
+
+    // With 0 the kernel would still send the core to a program like apport or systemd-coredump on the host,
+    // which takes time. 1 is a special value for this case, and too small for a file.
+    struct rlimit no_core = {1, 1};
+    if (setrlimit(RLIMIT_CORE, &no_core) != 0) {
+        CHILD_ERROR_EXIT(SETRLIMIT_FAILED);
+    }
 
     if (_config->max_stack != UNLIMITED) {
         struct rlimit max_stack;
@@ -95,6 +110,9 @@ void child_process(FILE *log_fp, struct config *_config) {
         }
     }
 
+    // programs of other submissions run as the same user, they must not read the output
+    mode_t old_umask = umask(077);
+
     if (_config->output_path != NULL) {
         output_file = fopen(_config->output_path, "w");
         if (output_file == NULL) {
@@ -125,6 +143,8 @@ void child_process(FILE *log_fp, struct config *_config) {
         }
     }
 
+    umask(old_umask);
+
     // set gid
     gid_t group_list[] = {_config->gid};
     if (_config->gid != -1 && (setgid(_config->gid) == -1 || setgroups(sizeof(group_list) / sizeof(gid_t), group_list) == -1)) {
@@ -153,8 +173,18 @@ void child_process(FILE *log_fp, struct config *_config) {
                 CHILD_ERROR_EXIT(LOAD_SECCOMP_FAILED);
             }
         }
+        else if (strcmp("general_file_io", _config->seccomp_rule_name) == 0) {
+            if (general_file_io_seccomp_rules(_config) != SUCCESS ) {
+                CHILD_ERROR_EXIT(LOAD_SECCOMP_FAILED);
+            }
+        }
         else if (strcmp("golang", _config->seccomp_rule_name) == 0) {
             if (golang_seccomp_rules(_config) != SUCCESS ) {
+                CHILD_ERROR_EXIT(LOAD_SECCOMP_FAILED);
+            }
+        }
+        else if (strcmp("golang_file_io", _config->seccomp_rule_name) == 0) {
+            if (golang_file_io_seccomp_rules(_config) != SUCCESS ) {
                 CHILD_ERROR_EXIT(LOAD_SECCOMP_FAILED);
             }
         }
@@ -163,8 +193,18 @@ void child_process(FILE *log_fp, struct config *_config) {
                 CHILD_ERROR_EXIT(LOAD_SECCOMP_FAILED);
             }
         }
+        else if (strcmp("java", _config->seccomp_rule_name) == 0) {
+            if (java_seccomp_rules(_config) != SUCCESS ) {
+                CHILD_ERROR_EXIT(LOAD_SECCOMP_FAILED);
+            }
+        }
         else if (strcmp("pcpp", _config->seccomp_rule_name) == 0) {
             if (pcpp_seccomp_rules(_config) != SUCCESS ) {
+                CHILD_ERROR_EXIT(LOAD_SECCOMP_FAILED);
+            }
+        }
+        else if (strcmp("pcpp_file_io", _config->seccomp_rule_name) == 0) {
+            if (pcpp_file_io_seccomp_rules(_config) != SUCCESS ) {
                 CHILD_ERROR_EXIT(LOAD_SECCOMP_FAILED);
             }
         }

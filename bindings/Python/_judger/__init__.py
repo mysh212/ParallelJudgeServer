@@ -2,7 +2,7 @@ import json
 import subprocess
 
 UNLIMITED = -1
-VERSION = 0x020101
+VERSION = 0x020200
 
 RESULT_SUCCESS = 0
 RESULT_WRONG_ANSWER = -1
@@ -41,11 +41,16 @@ def run(max_cpu_time,
         seccomp_rule_name,
         uid,
         gid,
-        memory_limit_check_only=0):
+        memory_limit_check_only=0,
+        exclusive_uid=0,
+        cwd=None,
+        writable_dir=None,
+        max_dir_size=UNLIMITED):
     str_list_vars = ["args", "env"]
     int_vars = ["max_cpu_time", "max_real_time",
                 "max_memory", "max_stack", "max_output_size",
-                "max_process_number", "uid", "gid", "memory_limit_check_only"]
+                "max_process_number", "uid", "gid", "memory_limit_check_only", "exclusive_uid",
+                "max_dir_size"]
     str_vars = ["exe_path", "input_path", "output_path", "error_path", "log_path"]
 
     proc_args = ["/usr/lib/judger/libjudger.so"]
@@ -72,12 +77,17 @@ def run(max_cpu_time,
             raise ValueError("{} must be a string".format(var))
         proc_args.append("--{}={}".format(var, value))
 
+    if writable_dir is not None:
+        if not isinstance(writable_dir, str):
+            raise ValueError("writable_dir must be a string or None")
+        proc_args.append("--writable_dir={}".format(writable_dir))
+
     if not isinstance(seccomp_rule_name, str) and seccomp_rule_name is not None:
         raise ValueError("seccomp_rule_name must be a string or None")
     if seccomp_rule_name:
         proc_args.append("--seccomp_rule={}".format(seccomp_rule_name))
 
-    proc = subprocess.Popen(proc_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(proc_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
     out, err = proc.communicate()
     if err:
         raise ValueError("Error occurred while calling judger: {}".format(err))

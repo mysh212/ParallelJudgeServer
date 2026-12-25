@@ -5,9 +5,10 @@
 #define STR_PLACE_HOLDER "<str>"
 
 struct arg_lit *verb, *help, *version;
-struct arg_int *max_cpu_time, *max_real_time, *max_memory, *max_stack, *memory_limit_check_only,
-        *max_process_number, *max_output_size, *uid, *gid;
-struct arg_str *exe_path, *input_path, *output_path, *error_path, *args, *env, *log_path, *seccomp_rule_name;
+struct arg_int *max_cpu_time, *max_real_time, *memory_limit_check_only, *exclusive_uid, *max_process_number, *uid, *gid;
+// sizes in bytes do not fit in arg_int from 2GB on, a double is exact up to 2^53
+struct arg_dbl *max_memory, *max_stack, *max_output_size, *max_dir_size;
+struct arg_str *exe_path, *input_path, *output_path, *error_path, *args, *env, *log_path, *seccomp_rule_name, *writable_dir;
 struct arg_end *end;
 
 int main(int argc, char *argv[]) {
@@ -16,11 +17,13 @@ int main(int argc, char *argv[]) {
             version = arg_litn(NULL, "version", 0, 1, "Display Version Info And Exit"),
             max_cpu_time = arg_intn(NULL, "max_cpu_time", INT_PLACE_HOLDER, 0, 1, "Max CPU Time (ms)"),
             max_real_time = arg_intn(NULL, "max_real_time", INT_PLACE_HOLDER, 0, 1, "Max Real Time (ms)"),
-            max_memory = arg_intn(NULL, "max_memory", INT_PLACE_HOLDER, 0, 1, "Max Memory (byte)"),
+            max_memory = arg_dbln(NULL, "max_memory", INT_PLACE_HOLDER, 0, 1, "Max Memory (byte)"),
             memory_limit_check_only = arg_intn(NULL, "memory_limit_check_only", INT_PLACE_HOLDER, 0, 1, "only check memory usage, do not setrlimit (default False)"),
-            max_stack = arg_intn(NULL, "max_stack", INT_PLACE_HOLDER, 0, 1, "Max Stack (byte, default 16M)"),
+            exclusive_uid = arg_intn(NULL, "exclusive_uid", INT_PLACE_HOLDER, 0, 1, "kill all processes of uid at the end (default False)"),
+            max_stack = arg_dbln(NULL, "max_stack", INT_PLACE_HOLDER, 0, 1, "Max Stack (byte, default 16M)"),
             max_process_number = arg_intn(NULL, "max_process_number", INT_PLACE_HOLDER, 0, 1, "Max Process Number"),
-            max_output_size = arg_intn(NULL, "max_output_size", INT_PLACE_HOLDER, 0, 1, "Max Output Size (byte)"),
+            max_output_size = arg_dbln(NULL, "max_output_size", INT_PLACE_HOLDER, 0, 1, "Max Output Size (byte)"),
+            max_dir_size = arg_dbln(NULL, "max_dir_size", INT_PLACE_HOLDER, 0, 1, "Max Size Of All Files In writable_dir (byte)"),
 
             exe_path = arg_str1(NULL, "exe_path", STR_PLACE_HOLDER, "Exe Path"),
             input_path = arg_strn(NULL, "input_path", STR_PLACE_HOLDER, 0, 1, "Input Path"),
@@ -32,6 +35,8 @@ int main(int argc, char *argv[]) {
 
             log_path = arg_strn(NULL, "log_path", STR_PLACE_HOLDER, 0, 1, "Log Path"),
             seccomp_rule_name = arg_strn(NULL, "seccomp_rule_name", STR_PLACE_HOLDER, 0, 1, "Seccomp Rule Name"),
+
+            writable_dir = arg_strn(NULL, "writable_dir", STR_PLACE_HOLDER, 0, 1, "Directory The Program Can Write To, Checked If max_dir_size Is Set"),
 
             uid = arg_intn(NULL, "uid", INT_PLACE_HOLDER, 0, 1, "UID (default 65534)"),
             gid = arg_intn(NULL, "gid", INT_PLACE_HOLDER, 0, 1, "GID (default 65534)"),
@@ -79,7 +84,7 @@ int main(int argc, char *argv[]) {
     }
 
     if (max_memory->count > 0) {
-        _config.max_memory = (long) *max_memory->ival;
+        _config.max_memory = (long) *max_memory->dval;
     } else {
         _config.max_memory = UNLIMITED;
     }
@@ -90,8 +95,14 @@ int main(int argc, char *argv[]) {
         _config.memory_limit_check_only = 0;
     }
 
+    if (exclusive_uid->count > 0) {
+        _config.exclusive_uid = *exclusive_uid->ival == 0 ? 0 : 1;
+    } else {
+        _config.exclusive_uid = 0;
+    }
+
     if (max_stack->count > 0) {
-        _config.max_stack = (long) *max_stack->ival;
+        _config.max_stack = (long) *max_stack->dval;
     } else {
         _config.max_stack = 16 * 1024 * 1024;
     }
@@ -103,9 +114,21 @@ int main(int argc, char *argv[]) {
     }
 
     if (max_output_size->count > 0) {
-        _config.max_output_size = (long) *max_output_size->ival;
+        _config.max_output_size = (long) *max_output_size->dval;
     } else {
         _config.max_output_size = UNLIMITED;
+    }
+
+    if (max_dir_size->count > 0) {
+        _config.max_dir_size = (long) *max_dir_size->dval;
+    } else {
+        _config.max_dir_size = UNLIMITED;
+    }
+
+    if (writable_dir->count > 0) {
+        _config.writable_dir = (char *)writable_dir->sval[0];
+    } else {
+        _config.writable_dir = NULL;
     }
 
     _config.exe_path = (char *)*exe_path->sval;

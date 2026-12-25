@@ -6,9 +6,13 @@
 int _c_cpp_seccomp_rules(struct config *_config, bool allow_write_file);
 int c_cpp_seccomp_rules(struct config *_config);
 int general_seccomp_rules(struct config *_config);
+int general_file_io_seccomp_rules(struct config *_config);
 int c_cpp_file_io_seccomp_rules(struct config *_config);
 int golang_seccomp_rules(struct config *_config);
+int golang_file_io_seccomp_rules(struct config *_config);
 int node_seccomp_rules(struct config *_config);
+int java_seccomp_rules(struct config *_config);
 int pcpp_seccomp_rules(struct config *_config);
+int pcpp_file_io_seccomp_rules(struct config *_config);
 
 #endif //JUDGER_SECCOMP_RULES_H

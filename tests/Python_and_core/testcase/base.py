@@ -17,6 +17,8 @@ class RunResult(object):
 
 class BaseTestCase(TestCase):
     BAD_SYSTEM_CALL = 31
+    # nothing else must run as this user
+    EXCLUSIVE_UID = 23456
 
     def init_workspace(self, language):
         base_workspace = "/tmp"
@@ -62,6 +64,16 @@ class BaseTestCase(TestCase):
     def output_content(self, path):
         with open(path, "r") as f:
             return f.read()
+
+    def processes_of(self, uid):
+        pids = []
+        for name in os.listdir("/proc"):
+            try:
+                if name.isdigit() and os.stat("/proc/" + name).st_uid == uid:
+                    pids.append(int(name))
+            except OSError:
+                pass
+        return pids
 
     @property
     def base_config(self):
