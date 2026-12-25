@@ -104,6 +104,7 @@
 <script>
   import api from '@oj/api'
   import utils from '@/utils/utils'
+  import httpError from '@/utils/httpError'
   import {VueCropper} from 'vue-cropper'
   import {types} from '@/store'
   import {languages} from '@/i18n'
@@ -136,20 +137,23 @@
         }
       }
     },
-    mounted () {
-      let profile = this.$store.state.user.profile
-      Object.keys(this.formProfile).forEach(element => {
-        if (profile[element] !== undefined) {
-          this.formProfile[element] = profile[element]
+    watch: {
+      // after a reload of the page the profile is only known later
+      '$store.state.user.profile': {
+        immediate: true,
+        handler (profile) {
+          Object.keys(this.formProfile).forEach(element => {
+            this.formProfile[element] = profile[element] || ''
+          })
         }
-      })
+      }
     },
     methods: {
       checkFileType (file) {
         if (!/\.(gif|jpg|jpeg|png|bmp|GIF|JPG|PNG)$/.test(file.name)) {
           this.$Notice.warning({
             title: 'File type not support',
-            desc: 'The format of ' + file.name + ' is incorrect ，please choose image only.'
+            desc: 'The format of ' + utils.escapeHTML(file.name) + ' is incorrect ，please choose image only.'
           })
           return false
         }
@@ -160,7 +164,7 @@
         if (file.size > 2 * 1024 * 1024) {
           this.$Notice.warning({
             title: 'Exceed max size limit',
-            desc: 'File ' + file.name + ' is too big, you can upload a image up to 2MB in size'
+            desc: 'File ' + utils.escapeHTML(file.name) + ' is too big, you can upload a image up to 2MB in size'
           })
           return false
         }
@@ -211,22 +215,30 @@
           this.$http({
             method: 'post',
             url: 'upload_avatar',
-            data: form,
-            headers: {'content-type': 'multipart/form-data'}
+            data: form
           }).then(res => {
             this.loadingUploadBtn = false
+            if (res.data.error !== null) {
+              this.$error(res.data.data)
+              return
+            }
             this.$success('Successfully set new avatar')
             this.uploadModalVisible = false
             this.avatarOption.imgSrc = ''
             this.$store.dispatch('getProfile')
-          }, () => {
+          }, err => {
             this.loadingUploadBtn = false
+            this.$error(httpError(err).data.data)
           })
         })
       },
       updateProfile () {
         this.loadingSaveBtn = true
-        let updateData = utils.filterEmptyValue(Object.assign({}, this.formProfile))
+        // keep the empty ones, they clear the field
+        let updateData = Object.assign({}, this.formProfile, {real_name: this.formProfile.real_name || null})
+        if (!updateData.language) {
+          delete updateData.language
+        }
         api.updateProfile(updateData).then(res => {
           this.$success('Success')
           this.$store.commit(types.CHANGE_PROFILE, {profile: res.data.data})

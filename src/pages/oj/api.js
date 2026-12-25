@@ -1,6 +1,8 @@
 import Vue from 'vue'
 import store from '@/store'
 import axios from 'axios'
+import i18n from '@/i18n'
+import httpError from '@/utils/httpError'
 
 Vue.prototype.$http = axios
 axios.defaults.baseURL = '/api'
@@ -291,9 +293,13 @@ function ajax (url, method, options) {
       params,
       data
     }).then(res => {
+      if (!res.data || typeof res.data !== 'object') {
+        // not an answer of the API, e.g. a page of a proxy
+        res = httpError(res)
+      }
       // API正常返回(status=20x), 是否错误通过有无error判断
       if (res.data.error !== null) {
-        Vue.prototype.$error(res.data.data)
+        Vue.prototype.$error(res.data.data === 'tfa_required' ? i18n.t('m.TFA_Required') : res.data.data)
         reject(res)
         // 若后端返回为登录，则为session失效，应退出当前登录用户
         if (res.data.data.startsWith('Please login')) {
@@ -305,8 +311,9 @@ function ajax (url, method, options) {
         //   Vue.prototype.$success('Succeeded')
         // }
       }
-    }, res => {
+    }, err => {
       // API请求异常，一般为Server error 或 network error
+      const res = httpError(err)
       reject(res)
       Vue.prototype.$error(res.data.data)
     })

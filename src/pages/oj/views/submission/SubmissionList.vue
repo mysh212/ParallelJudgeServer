@@ -50,6 +50,8 @@
   import time from '@/utils/time'
   import Pagination from '@/pages/oj/components/Pagination'
 
+  const SYSTEM_ERROR = 5
+
   export default {
     name: 'submissionList',
     components: {
@@ -256,6 +258,10 @@
           align: 'center',
           width: 90,
           render: (h, params) => {
+            // the backend only judges submissions of contests again after a system error
+            if (this.contestID && params.row.result !== SYSTEM_ERROR) {
+              return h('span')
+            }
             return h('Button', {
               props: {
                 type: 'primary',
@@ -308,7 +314,7 @@
         return this.formFilter.result === '' ? this.$i18n.t('m.Status') : this.$i18n.t('m.' + JUDGE_STATUS[this.formFilter.result].name.replace(/ /g, '_'))
       },
       rejudgeColumnVisible () {
-        return !this.contestID && this.user.admin_type === USER_TYPE.SUPER_ADMIN
+        return this.user.admin_type === USER_TYPE.SUPER_ADMIN
       }
     },
     watch: {

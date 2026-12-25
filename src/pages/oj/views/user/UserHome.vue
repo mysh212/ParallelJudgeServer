@@ -46,13 +46,13 @@
           </div>
         </div>
         <div id="icons">
-          <a :href="profile.github">
+          <a v-if="safeLink(profile.github)" :href="safeLink(profile.github)">
             <Icon type="social-github-outline" size="30"></Icon>
           </a>
-          <a :href="'mailto:'+ profile.user.email">
+          <a v-if="profile.user && profile.user.email" :href="'mailto:'+ profile.user.email">
             <Icon class="icon" type="ios-email-outline" size="30"></Icon>
           </a>
-          <a :href="profile.blog">
+          <a v-if="safeLink(profile.blog)" :href="safeLink(profile.blog)">
             <Icon class="icon" type="ios-world-outline" size="30"></Icon>
           </a>
         </div>
@@ -64,6 +64,7 @@
   import { mapActions } from 'vuex'
   import time from '@/utils/time'
   import api from '@oj/api'
+  import utils from '@/utils/utils'
 
   export default {
     data () {
@@ -78,6 +79,7 @@
     },
     methods: {
       ...mapActions(['changeDomTitle']),
+      safeLink: utils.safeLink,
       init () {
         this.username = this.$route.query.username
         api.getUserInfo(this.username).then(res => {

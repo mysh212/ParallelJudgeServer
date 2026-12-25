@@ -23,10 +23,12 @@ Object.keys(filters).forEach(key => {
   Vue.filter(key, filters[key])
 })
 
-Vue.use(VueAnalytics, {
-  id: GOOGLE_ANALYTICS_ID,
-  router
-})
+if (GOOGLE_ANALYTICS_ID) {
+  Vue.use(VueAnalytics, {
+    id: GOOGLE_ANALYTICS_ID,
+    router
+  })
+}
 Vue.use(katex)
 Vue.component(IconBtn.name, IconBtn)
 Vue.component(Panel.name, Panel)

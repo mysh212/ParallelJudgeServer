@@ -167,7 +167,14 @@
             <el-checkbox v-model="problem.spj" @click.native.prevent="switchSpj()">{{$t('m.Use_Special_Judge')}}</el-checkbox>
           </el-col>
         </el-form-item>
+        <el-form-item v-if="!problem.spj" :label="$t('m.Checker')">
+          <el-select v-model="problem.checker" class="checker-select">
+            <el-option v-for="name in checkers" :key="name" :value="name"
+                       :label="name + ' - ' + $t('m.Checker_' + name)"></el-option>
+          </el-select>
+        </el-form-item>
         <el-form-item v-if="problem.spj">
+          <p>{{$t('m.SPJ_Tip')}}</p>
           <Accordion :title="$t('m.Special_Judge_Code')">
             <template slot="header">
               <span>{{$t('m.SPJ_language')}}</span>
@@ -266,6 +273,7 @@
 </template>
 
 <script>
+  import httpError from '@/utils/httpError'
   import Simditor from '../../components/Simditor'
   import Accordion from '../../components/Accordion'
   import CodeMirror from '../../components/CodeMirror'
@@ -287,6 +295,8 @@
           output_description: {required: true, message: 'Output Description is required', trigger: 'blur'}
         },
         loadingCompile: false,
+        checkers: ['default', 'strict', 'wcmp', 'casewcmp', 'lcmp', 'fcmp',
+          'ncmp', 'uncmp', 'rcmp4', 'rcmp6', 'rcmp9', 'nyesno'],
         mode: '',
         contest: {},
         problem: {
@@ -337,6 +347,7 @@
           languages: [],
           template: {},
           samples: [{input: '', output: ''}],
+          checker: 'default',
           spj: false,
           spj_language: '',
           spj_code: '',
@@ -373,6 +384,7 @@
               data.spj_code = ''
             }
             data.spj_language = data.spj_language || 'C'
+            data.checker = data.checker || 'default'
             this.problem = data
             this.testCaseUploaded = true
           })
@@ -479,8 +491,8 @@
         this.testCaseUploaded = true
         this.problem.test_case_id = response.data.id
       },
-      uploadFailed () {
-        this.$error('Upload failed')
+      uploadFailed (err) {
+        this.$error(httpError(err).data.data)
       },
       compileSPJ () {
         let data = {
@@ -592,6 +604,10 @@
   .problem {
     .difficulty-select {
       width: 120px;
+    }
+    .checker-select {
+      width: 100%;
+      max-width: 600px;
     }
     .spj-radio {
       margin-left: 10px;

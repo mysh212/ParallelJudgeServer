@@ -274,9 +274,24 @@
     mounted () {
       this.$store.commit(types.CHANGE_CONTEST_ITEM_VISIBLE, {menu: false})
       this.init()
+      window.addEventListener('beforeunload', this.saveCode)
+    },
+    beforeDestroy () {
+      window.removeEventListener('beforeunload', this.saveCode)
     },
     methods: {
       ...mapActions(['changeDomTitle']),
+      saveCode () {
+        // not if the problem is not loaded or does not exist
+        if (!this.problem._id) {
+          return
+        }
+        storage.set(buildProblemCodeKey(this.problem._id, this.contestID), {
+          code: this.code,
+          language: this.language,
+          theme: this.theme
+        })
+      },
       init () {
         this.$Loading.start()
         this.contestID = this.$route.params.contestID
@@ -496,11 +511,7 @@
       clearInterval(this.refreshStatus)
 
       this.$store.commit(types.CHANGE_CONTEST_ITEM_VISIBLE, {menu: true})
-      storage.set(buildProblemCodeKey(this.problem._id, from.params.contestID), {
-        code: this.code,
-        language: this.language,
-        theme: this.theme
-      })
+      this.saveCode()
       next()
     },
     watch: {

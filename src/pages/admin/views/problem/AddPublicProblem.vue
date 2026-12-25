@@ -66,7 +66,7 @@
       })
     },
     methods: {
-      getPublicProblem (page) {
+      getPublicProblem (page = 1) {
         this.loading = true
         let params = {
           keyword: this.keyword,
@@ -79,6 +79,7 @@
           this.total = res.data.data.total
           this.problems = res.data.data.results
         }).catch(() => {
+          this.loading = false
         })
       },
       handleAddProblem (problemID) {

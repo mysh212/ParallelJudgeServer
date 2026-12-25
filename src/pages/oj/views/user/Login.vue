@@ -62,7 +62,8 @@
             {validator: CheckRequiredTFA, trigger: 'blur'}
           ],
           password: [
-            {required: true, trigger: 'change', min: 6, max: 20}
+            // no length here, imported users may have others
+            {required: true, trigger: 'change'}
           ]
         }
       }
@@ -87,8 +88,11 @@
             this.changeModalStatus({visible: false})
             this.getProfile()
             this.$success(this.$i18n.t('m.Welcome_back'))
-          }, _ => {
+          }, res => {
             this.btnLoginLoading = false
+            if (res.data.data === 'tfa_required') {
+              this.tfaRequired = true
+            }
           })
         })
       },

@@ -67,6 +67,8 @@
         api.pruneTestCase(id).then(resp => {
           this.loading = false
           this.init()
+        }, () => {
+          this.loading = false
         })
       }
     },

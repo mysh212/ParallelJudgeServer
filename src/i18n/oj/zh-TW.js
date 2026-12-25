@@ -1,4 +1,9 @@
 export const m = {
+  // errors of requests
+  Network_Error: '網路錯誤，請檢查連線後再試一次',
+  Server_Error: '伺服器暫時無法回應，請稍後再試',
+  File_Too_Large: '檔案太大',
+  TFA_Required: '請輸入兩步驟驗證 App 上的驗證碼',
   // 404.vue
   Go_Home: '回到首頁',
   // Problem.vue
@@ -112,6 +117,7 @@ export const m = {
   Problems: '題目',
   Announcements: '公告',
   Submissions: '提交資訊',
+  Problem_Submissions: '題目提交資訊',
   Rankings: '排名',
   Overview: '概要',
   Admin_Helper: '管理員助手',

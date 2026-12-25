@@ -15,7 +15,7 @@
     </div>
     <div class="content-app">
       <transition name="fadeInUp" mode="out-in">
-        <router-view></router-view>
+        <router-view :key="$route.path"></router-view>
       </transition>
       <div class="footer">
         Build Version: {{ version }}

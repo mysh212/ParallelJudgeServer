@@ -126,4 +126,5 @@ export function buildProblemCodeKey (problemID, contestID = null) {
   return `${STORAGE_KEY.PROBLEM_CODE}_NaN_${problemID}`
 }
 
-export const GOOGLE_ANALYTICS_ID = 'UA-111499601-1'
+// your own id, given to the build as an environment variable. Nothing is sent without it.
+export const GOOGLE_ANALYTICS_ID = process.env.GOOGLE_ANALYTICS_ID

@@ -8,6 +8,9 @@
     <el-form-item prop="password">
       <el-input type="password" v-model="ruleForm2.password" auto-complete="off" :placeholder="$t('m.password')" @keyup.enter.native="handleLogin"></el-input>
     </el-form-item>
+    <el-form-item prop="tfa_code" v-if="tfaRequired">
+      <el-input type="text" v-model="ruleForm2.tfa_code" auto-complete="off" :placeholder="$t('m.TFA_Code')" @keyup.enter.native="handleLogin"></el-input>
+    </el-form-item>
     <el-form-item style="width:100%;">
       <el-button type="primary" style="width:100%;" @click.native.prevent="handleLogin" :loading="logining">{{$t('m.GO')}}
       </el-button>
@@ -22,9 +25,11 @@
     data () {
       return {
         logining: false,
+        tfaRequired: false,
         ruleForm2: {
           account: '',
-          password: ''
+          password: '',
+          tfa_code: ''
         },
         rules2: {
           account: [
@@ -42,11 +47,18 @@
         this.$refs.ruleForm2.validate((valid) => {
           if (valid) {
             this.logining = true
-            api.login(this.ruleForm2.account, this.ruleForm2.password).then(data => {
+            let data = {username: this.ruleForm2.account, password: this.ruleForm2.password}
+            if (this.tfaRequired) {
+              data.tfa_code = this.ruleForm2.tfa_code
+            }
+            api.login(data).then(_ => {
               this.logining = false
               this.$router.push({name: 'dashboard'})
-            }, () => {
+            }, res => {
               this.logining = false
+              if (res.data.data === 'tfa_required') {
+                this.tfaRequired = true
+              }
             })
           } else {
             this.$error('Please check the error fields')

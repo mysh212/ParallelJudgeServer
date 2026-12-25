@@ -1,9 +1,11 @@
-import hljs from 'highlight.js/lib/highlight'
+import hljs from 'highlight.js/lib/core'
+import c from 'highlight.js/lib/languages/c'
 import cpp from 'highlight.js/lib/languages/cpp'
 import python from 'highlight.js/lib/languages/python'
 import java from 'highlight.js/lib/languages/java'
 import 'highlight.js/styles/atom-one-light.css'
 
+hljs.registerLanguage('c', c)
 hljs.registerLanguage('cpp', cpp)
 hljs.registerLanguage('java', java)
 hljs.registerLanguage('python', python)
@@ -20,7 +22,7 @@ export default {
           if (binding.value) {
             target.textContent = binding.value
           }
-          hljs.highlightBlock(target)
+          hljs.highlightElement(target)
         })
       },
       componentUpdated: function (el, binding) {
@@ -29,7 +31,7 @@ export default {
           if (binding.value) {
             target.textContent = binding.value
           }
-          hljs.highlightBlock(target)
+          hljs.highlightElement(target)
         })
       }
     })

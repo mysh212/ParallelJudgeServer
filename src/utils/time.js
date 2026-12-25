@@ -2,6 +2,10 @@ import moment from 'moment'
 
 // convert utc time to localtime
 function utcToLocal (utcDt, format = 'YYYY-M-D  HH:mm:ss') {
+  // e.g. the last login of a user who has never logged in
+  if (!utcDt) {
+    return '-'
+  }
   return moment.utc(utcDt).local().format(format)
 }
 
@@ -16,9 +20,11 @@ function duration (startTime, endTime) {
   return Math.abs(duration.asHours().toFixed(1)) + ' hours'
 }
 
+// 3661 -> 1:01:01
 function secondFormat (seconds) {
   let m = moment.duration(seconds, 'seconds')
-  return Math.floor(m.asHours()) + ':' + m.minutes() + ':' + m.seconds()
+  let pad = n => (n < 10 ? '0' : '') + n
+  return Math.floor(m.asHours()) + ':' + pad(m.minutes()) + ':' + pad(m.seconds())
 }
 
 export default {

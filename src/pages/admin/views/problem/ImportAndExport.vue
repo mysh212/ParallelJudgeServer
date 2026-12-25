@@ -94,6 +94,7 @@
   </div>
 </template>
 <script>
+  import httpError from '@/utils/httpError'
   import api from '@admin/api'
   import utils from '@/utils/utils'
 
@@ -131,6 +132,8 @@
           this.problems = res.data.data.results
           this.total = res.data.data.total
           this.loadingProblems = false
+        }, () => {
+          this.loadingProblems = false
         })
       },
       exportProblems () {
@@ -158,8 +161,8 @@
           this.getProblems()
         }
       },
-      uploadFailed () {
-        this.$error('Upload failed')
+      uploadFailed (err) {
+        this.$error(httpError(err).data.data)
       }
     },
     watch: {

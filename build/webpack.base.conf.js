@@ -55,6 +55,9 @@ module.exports = {
     extensions: ['.js', '.vue', '.json'],
     alias: {
       'vue$': 'vue/dist/vue.esm.js',
+      // the build for browsers, webpack 3 does not know "exports" and can not read the modern syntax of the others
+      'axios$': 'axios/dist/axios.min.js',
+      'marked$': resolve('src/plugins/marked.js'),
       '@': resolve('src'),
       '@oj': resolve('src/pages/oj'),
       '@admin': resolve('src/pages/admin'),

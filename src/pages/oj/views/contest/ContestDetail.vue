@@ -109,7 +109,7 @@
           {
             title: this.$i18n.t('m.ContestType'),
             render: (h, params) => {
-              return h('span', this.$i18n.t('m.' + params.row.contest_type ? params.row.contest_type.replace(' ', '_') : ''))
+              return h('span', this.$i18n.t('m.' + params.row.contest_type.replace(' ', '_')))
             }
           },
           {
@@ -136,9 +136,10 @@
         let endTime = moment(data.end_time)
         if (endTime.isAfter(moment(data.now))) {
           this.timer = setInterval(() => {
-            this.$store.commit(types.NOW_ADD_1S)
+            this.$store.commit(types.UPDATE_NOW)
           }, 1000)
         }
+      }, () => {
       })
     },
     methods: {
@@ -165,7 +166,8 @@
       ...mapState({
         showMenu: state => state.contest.itemVisible.menu,
         contest: state => state.contest.contest,
-        contest_table: state => [state.contest.contest],
+        // empty until the contest is loaded, or if it does not exist
+        contest_table: state => state.contest.contest.id ? [state.contest.contest] : [],
         now: state => state.contest.now
       }),
       ...mapGetters(

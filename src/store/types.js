@@ -15,7 +15,7 @@ export default keyMirror({
   'UPDATE_WEBSITE_CONF': null,
 
   'NOW': null,
-  'NOW_ADD_1S': null,
+  'UPDATE_NOW': null,
   'CHANGE_CONTEST': null,
   'CHANGE_CONTEST_PROBLEMS': null,
   'CHANGE_CONTEST_ITEM_VISIBLE': null,

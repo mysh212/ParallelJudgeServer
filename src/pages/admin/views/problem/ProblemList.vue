@@ -210,7 +210,7 @@
       },
       makeContestProblemPublic (problemID) {
         this.$prompt('Please input display id for the public problem', 'confirm').then(({value}) => {
-          api.makeContestProblemPublic({id: problemID, display_id: value}).catch()
+          api.makeContestProblemPublic({id: problemID, display_id: value}).catch(() => {})
         }, () => {
         })
       },
@@ -228,6 +228,8 @@
           this.getProblemList(this.currentPage)
         }).catch(() => {
           this.InlineEditDialogVisible = false
+          // show the real state again
+          this.getProblemList(this.currentPage)
         })
       },
       handleInlineEdit (row) {

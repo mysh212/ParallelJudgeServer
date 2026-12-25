@@ -2,6 +2,7 @@ import Vue from 'vue'
 import storage from '@/utils/storage'
 import { STORAGE_KEY } from '@/utils/constants'
 import ojAPI from '@oj/api'
+import httpError from './httpError'
 
 function submissionMemoryFormat (memory) {
   if (memory === undefined) return '--'
@@ -50,21 +51,11 @@ function downloadFile (url) {
       let headers = resp.headers
       if (headers['content-type'].indexOf('json') !== -1) {
         let fr = new window.FileReader()
-        if (resp.data.error) {
-          Vue.prototype.$error(resp.data.error)
-        } else {
-          Vue.prototype.$error('Invalid file format')
-        }
         fr.onload = (event) => {
           let data = JSON.parse(event.target.result)
-          if (data.error) {
-            Vue.prototype.$error(data.data)
-          } else {
-            Vue.prototype.$error('Invalid file format')
-          }
+          Vue.prototype.$error(data.error ? data.data : 'Invalid file format')
         }
-        let b = new window.Blob([resp.data], {type: 'application/json'})
-        fr.readAsText(b)
+        fr.readAsText(resp.data)
         return
       }
       let link = document.createElement('a')
@@ -74,7 +65,9 @@ function downloadFile (url) {
       link.click()
       link.remove()
       resolve()
-    }).catch(() => {})
+    }).catch(err => {
+      Vue.prototype.$error(httpError(err).data.data)
+    })
   })
 }
 
@@ -94,7 +87,19 @@ function getLanguages () {
   })
 }
 
+function escapeHTML (text) {
+  const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;'}
+  return String(text).replace(/[&<>"']/g, c => entities[c])
+}
+
+// links entered by users, nothing like javascript:
+function safeLink (url) {
+  return /^https?:\/\//i.test(url) ? url : ''
+}
+
 export default {
+  escapeHTML: escapeHTML,
+  safeLink: safeLink,
   submissionMemoryFormat: submissionMemoryFormat,
   submissionTimeFormat: submissionTimeFormat,
   getACRate: getACRate,

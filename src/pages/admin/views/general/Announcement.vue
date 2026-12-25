@@ -208,7 +208,12 @@
         api[funcName](data).then(res => {
           this.showEditAnnouncementDialog = false
           this.init()
-        }).catch()
+        }).catch(() => {
+          if (!this.showEditAnnouncementDialog) {
+            // refused switch in the list, show the real state again
+            this.init()
+          }
+        })
       },
       // 删除公告
       deleteAnnouncement (announcementId) {
@@ -220,7 +225,7 @@
           // then 为确定
           this.loading = true
           let funcName = this.contestID ? 'deleteContestAnnouncement' : 'deleteAnnouncement'
-          api[funcName](announcementId).then(res => {
+          return api[funcName](announcementId).then(res => {
             this.loading = true
             this.init()
           })

@@ -166,7 +166,10 @@
         this.$router.push({name: 'contest-problem-list', params: {contestId}})
       },
       handleVisibleSwitch (row) {
-        api.editContest(row)
+        api.editContest(row).catch(() => {
+          // show the real state again
+          this.getContestList(this.currentPage)
+        })
       }
     },
     watch: {
