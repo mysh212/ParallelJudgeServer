@@ -1,3 +1,5 @@
+import hashlib
+import ipaddress
 import os
 from datetime import timedelta
 from importlib import import_module
@@ -5,6 +7,7 @@ from importlib import import_module
 import qrcode
 from django.conf import settings
 from django.contrib import auth
+from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils.decorators import method_decorator
 from django.utils.timezone import now
@@ -12,10 +15,12 @@ from django.views.decorators.csrf import ensure_csrf_cookie, csrf_exempt
 from otpauth import OtpAuth
 
 from problem.models import Problem
-from utils.constants import ContestRuleType
+from utils.cache import get_redis
+from utils.constants import CacheKey, ContestRuleType
 from options.options import SysOptions
 from utils.api import APIView, validate_serializer, CSRFExemptAPIView
 from utils.captcha import Captcha
+from utils.images import image_suffix
 from utils.shortcuts import rand_str, img2base64, datetime2str
 from ..decorators import login_required
 from ..models import User, UserProfile, AdminType
@@ -37,18 +42,15 @@ class UserProfileAPI(APIView):
         user = request.user
         if not user.is_authenticated:
             return self.success()
-        show_real_name = False
         username = request.GET.get("username")
         try:
             if username:
                 user = User.objects.get(username=username, is_disabled=False)
             else:
                 user = request.user
-                # api返回的是自己的信息，可以返real_name
-                show_real_name = True
         except User.DoesNotExist:
             return self.error("User does not exist")
-        return self.success(UserProfileSerializer(user.userprofile, show_real_name=show_real_name).data)
+        return self.success(UserProfileSerializer(user.userprofile, private=user == request.user).data)
 
     @validate_serializer(EditUserProfileSerializer)
     @login_required
@@ -57,8 +59,9 @@ class UserProfileAPI(APIView):
         user_profile = request.user.userprofile
         for k, v in data.items():
             setattr(user_profile, k, v)
-        user_profile.save()
-        return self.success(UserProfileSerializer(user_profile, show_real_name=True).data)
+        # the judge may update the results at the same time
+        user_profile.save(update_fields=list(data))
+        return self.success(UserProfileSerializer(user_profile, private=True).data)
 
 
 class AvatarUploadAPI(APIView):
@@ -76,15 +79,19 @@ class AvatarUploadAPI(APIView):
         suffix = os.path.splitext(avatar.name)[-1].lower()
         if suffix not in [".gif", ".jpg", ".jpeg", ".bmp", ".png"]:
             return self.error("Unsupported file format")
+        # the content decides, not the name
+        suffix = image_suffix(avatar)
+        if not suffix:
+            return self.error("Invalid file content")
 
         name = rand_str(10) + suffix
         with open(os.path.join(settings.AVATAR_UPLOAD_DIR, name), "wb") as img:
-            for chunk in avatar:
+            for chunk in avatar.chunks():
                 img.write(chunk)
         user_profile = request.user.userprofile
 
         user_profile.avatar = f"{settings.AVATAR_URI_PREFIX}/{name}"
-        user_profile.save()
+        user_profile.save(update_fields=["avatar"])
         return self.success("Succeeded")
 
 
@@ -153,11 +160,53 @@ class CheckTFARequiredAPI(APIView):
 
 
 class UserLoginAPI(APIView):
+    # wrong passwords or codes for one account from one address, then it has to wait
+    max_failures = 10
+    failure_ttl = 10 * 60
+
     @validate_serializer(UserLoginSerializer)
     def post(self, request):
         """
         User login api
         """
+        key = self.failures_key(request)
+        # Count before checking the password, so parallel requests can not exceed the limit
+        redis = get_redis()
+        with redis.pipeline() as pipe:
+            pipe.set(key, 0, ex=self.failure_ttl, nx=True)
+            pipe.incr(key)
+            failures = pipe.execute()[1]
+        if failures > self.max_failures:
+            return self.error("Too many failed logins, please try again later")
+        response = self.login(request)
+        # request.user may be logged in as somebody else, only the result of this login matters
+        if response.data["error"] is None:
+            redis.delete(key)
+        elif response.data["data"] == "tfa_required":
+            with redis.pipeline() as pipe:
+                pipe.decr(key)
+                # the key may have expired in the meantime
+                pipe.expire(key, self.failure_ttl)
+                pipe.execute()
+        return response
+
+    @staticmethod
+    def failures_key(request):
+        username = request.data["username"]
+        # The database ignores the case in its own way, so different names may be the same account
+        user_id = User.objects.filter(username__iexact=username).values_list("id", flat=True).first()
+        account = user_id or hashlib.sha256(username.lower().encode("utf-8")).hexdigest()
+        address = request.ip
+        try:
+            ip = ipaddress.ip_address(address)
+            if ip.version == 6 and not ip.ipv4_mapped:
+                # one customer usually gets at least a /64
+                address = ipaddress.ip_network(f"{ip}/64", strict=False).network_address
+        except ValueError:
+            pass
+        return f"{CacheKey.login_failures}:{address}:{account}"
+
+    def login(self, request):
         data = request.data
         user = auth.authenticate(username=data["username"], password=data["password"])
         # None is returned if username or password is wrong
@@ -200,9 +249,9 @@ class UsernameOrEmailCheck(APIView):
             "email": False
         }
         if data.get("username"):
-            result["username"] = User.objects.filter(username=data["username"].lower()).exists()
+            result["username"] = User.objects.filter(username__iexact=data["username"]).exists()
         if data.get("email"):
-            result["email"] = User.objects.filter(email=data["email"].lower()).exists()
+            result["email"] = User.objects.filter(email__iexact=data["email"]).exists()
         return self.success(result)
 
 
@@ -221,9 +270,9 @@ class UserRegisterAPI(APIView):
         captcha = Captcha(request)
         if not captcha.check(data["captcha"]):
             return self.error("Invalid captcha")
-        if User.objects.filter(username=data["username"]).exists():
+        if User.objects.filter(username__iexact=data["username"]).exists():
             return self.error("Username already exists")
-        if User.objects.filter(email=data["email"]).exists():
+        if User.objects.filter(email__iexact=data["email"]).exists():
             return self.error("Email already exists")
         user = User.objects.create(username=data["username"], email=data["email"])
         user.set_password(data["password"])
@@ -245,7 +294,7 @@ class UserChangeEmailAPI(APIView):
                 if not OtpAuth(user.tfa_token).valid_totp(data["tfa_code"]):
                     return self.error("Invalid two factor verification code")
             data["new_email"] = data["new_email"].lower()
-            if User.objects.filter(email=data["new_email"]).exists():
+            if User.objects.filter(email__iexact=data["new_email"]).exists():
                 return self.error("The email is owned by other account")
             user.email = data["new_email"]
             user.save()
@@ -290,6 +339,9 @@ class ApplyResetPasswordAPI(APIView):
             user = User.objects.get(email__iexact=data["email"])
         except User.DoesNotExist:
             return self.error("User does not exist")
+        except User.MultipleObjectsReturned:
+            # imported users may share an address
+            return self.error("Several users have this email, please ask the administrator")
         if user.reset_password_token_expire_time and 0 < int(
                 (user.reset_password_token_expire_time - now()).total_seconds()) < 20 * 60:
             return self.error("You can only reset password once per 20 minutes")
@@ -390,20 +442,20 @@ class UserRankAPI(APIView):
 class ProfileProblemDisplayIDRefreshAPI(APIView):
     @login_required
     def get(self, request):
-        profile = request.user.userprofile
+        with transaction.atomic():
+            # the judge locks the user before it updates the results
+            self.refresh(User.objects.select_for_update().get(id=request.user.id).userprofile)
+        return self.success()
+
+    def refresh(self, profile):
         acm_problems = profile.acm_problems_status.get("problems", {})
         oi_problems = profile.oi_problems_status.get("problems", {})
         ids = list(acm_problems.keys()) + list(oi_problems.keys())
-        if not ids:
-            return self.success()
-        display_ids = Problem.objects.filter(id__in=ids, visible=True).values_list("_id", flat=True)
-        id_map = dict(zip(ids, display_ids))
-        for k, v in acm_problems.items():
-            v["_id"] = id_map[k]
-        for k, v in oi_problems.items():
-            v["_id"] = id_map[k]
+        id_map = {str(k): v for k, v in Problem.objects.filter(id__in=ids).values_list("id", "_id")}
+        for k, v in list(acm_problems.items()) + list(oi_problems.items()):
+            # the problem may have been deleted
+            v["_id"] = id_map.get(k, v["_id"])
         profile.save(update_fields=["acm_problems_status", "oi_problems_status"])
-        return self.success()
 
 
 class OpenAPIAppkeyAPI(APIView):
@@ -430,7 +482,7 @@ class SSOAPI(CSRFExemptAPIView):
     @validate_serializer(SSOSerializer)
     def post(self, request):
         try:
-            user = User.objects.get(auth_token=request.data["token"])
+            user = User.objects.get(auth_token=request.data["token"], is_disabled=False)
         except User.DoesNotExist:
             return self.error("User does not exist")
         return self.success({"username": user.username, "avatar": user.userprofile.avatar, "admin_type": user.admin_type})

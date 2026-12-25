@@ -39,7 +39,7 @@ fi
 
 if [ -z "$MAX_WORKER_NUM" ]; then
     export CPU_CORE_NUM=$(grep -c ^processor /proc/cpuinfo)
-    if [[ $CPU_CORE_NUM -lt 2 ]]; then
+    if [ "$CPU_CORE_NUM" -lt 2 ]; then
         export MAX_WORKER_NUM=2
     else
         export MAX_WORKER_NUM=$(($CPU_CORE_NUM))
@@ -55,18 +55,33 @@ fi
 
 cd $APP
 
+case "$JUDGE_SERVER_TOKEN" in
+    ""|CHANGE_THIS|YOUR_TOKEN_HERE)
+        echo "JUDGE_SERVER_TOKEN must be a random value, the same as TOKEN of the judge server"
+        exit 1
+        ;;
+esac
+
 n=0
+ready=
 while [ $n -lt 5 ]
 do
     python manage.py migrate --no-input &&
-    python manage.py inituser --username=root --password=rootroot --action=create_super_admin &&
-    echo "from options.options import SysOptions; SysOptions.judge_server_token='$JUDGE_SERVER_TOKEN'" | python manage.py shell &&
-    echo "from conf.models import JudgeServer; JudgeServer.objects.update(task_number=0)" | python manage.py shell &&
+    # without ROOT_PASSWORD it chooses a random password and prints it
+    python manage.py inituser --username=root --password="$ROOT_PASSWORD" --action=create_super_admin &&
+    echo "import os; from options.options import SysOptions; SysOptions.judge_server_token = os.environ['JUDGE_SERVER_TOKEN']" | python manage.py shell &&
+    python manage.py reset_task_number &&
+    ready=1 &&
     break
     n=$(($n+1))
     echo "Failed to migrate, going to retry..."
     sleep 8
 done
+if [ -z "$ready" ]; then
+    # the code does not fit the old tables. The reason is above, for example a PostgreSQL version before 14.
+    echo "Failed to prepare the database"
+    exit 1
+fi
 
 addgroup -g 903 spj
 adduser -u 900 -S -G spj server

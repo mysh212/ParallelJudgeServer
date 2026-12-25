@@ -30,6 +30,22 @@ class ProblemIOMode(Choices):
     file = "File IO"
 
 
+class ProblemChecker(Choices):
+    """How the judge server compares the output with the answer, see checker.py there"""
+    default = "default"
+    strict = "strict"
+    wcmp = "wcmp"
+    casewcmp = "casewcmp"
+    lcmp = "lcmp"
+    fcmp = "fcmp"
+    ncmp = "ncmp"
+    uncmp = "uncmp"
+    rcmp4 = "rcmp4"
+    rcmp6 = "rcmp6"
+    rcmp9 = "rcmp9"
+    nyesno = "nyesno"
+
+
 def _default_io_mode():
     return {"io_mode": ProblemIOMode.standard, "input": "input.txt", "output": "output.txt"}
 
@@ -63,6 +79,8 @@ class Problem(models.Model):
     memory_limit = models.IntegerField()
     # io mode
     io_mode = JSONField(default=_default_io_mode)
+    # not used if spj is enabled
+    checker = models.TextField(default=ProblemChecker.default)
     # special judge related
     spj = models.BooleanField(default=False)
     spj_language = models.TextField(null=True)
@@ -85,6 +103,11 @@ class Problem(models.Model):
     class Meta:
         db_table = "problem"
         unique_together = (("_id", "contest"),)
+        constraints = [
+            # NULL is not equal to NULL, so the line above does not cover public problems
+            models.UniqueConstraint(fields=["_id"], condition=models.Q(contest__isnull=True),
+                                    name="unique_public_display_id")
+        ]
         ordering = ("create_time",)
 
     def add_submission_number(self):

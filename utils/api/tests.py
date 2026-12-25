@@ -3,6 +3,8 @@ from django.test.testcases import TestCase
 from rest_framework.test import APIClient
 
 from account.models import AdminType, ProblemPermission, User, UserProfile
+from utils.cache import cache
+from utils.constants import CacheKey
 
 
 class APITestCase(TestCase):
@@ -14,6 +16,8 @@ class APITestCase(TestCase):
         user.set_password(password)
         UserProfile.objects.create(user=user)
         user.save()
+        # ids are used again in the next test run, but Redis is not reset
+        cache.delete_pattern(f"{CacheKey.login_failures}:*:{user.id}")
         if login:
             self.client.login(username=username, password=password)
         return user

@@ -1,9 +1,8 @@
 # OnlineJudge 2.0
 
-[![Python](https://img.shields.io/badge/python-3.8.0-blue.svg?style=flat-square)](https://www.python.org/downloads/release/python-362/)
-[![Django](https://img.shields.io/badge/django-3.2.9-blue.svg?style=flat-square)](https://www.djangoproject.com/)
-[![Django Rest Framework](https://img.shields.io/badge/django_rest_framework-3.12.0-blue.svg?style=flat-square)](http://www.django-rest-framework.org/)
-[![Build Status](https://travis-ci.org/QingdaoU/OnlineJudge.svg?branch=master)](https://travis-ci.org/QingdaoU/OnlineJudge)
+[![Python](https://img.shields.io/badge/python-3.12-blue.svg?style=flat-square)](https://www.python.org/)
+[![Django](https://img.shields.io/badge/django-5.2-blue.svg?style=flat-square)](https://www.djangoproject.com/)
+[![Django Rest Framework](https://img.shields.io/badge/django_rest_framework-3.18-blue.svg?style=flat-square)](http://www.django-rest-framework.org/)
 
 > #### 基于 Python 和 Vue 的在线评测系统。 [Demo](https://qduoj.com)
 
@@ -17,7 +16,7 @@
 + 丰富的可视化图表，一图胜千言
 + 支持 Template Problem，可以添加函数题甚至填空题
 + 更细致的权限划分，超级管理员和普通管理员各司其职
-+ 多语言支持：`C`, `C++`, `Java`, `Python2`, `Python3`，题目可以选择使用的语言
++ 多语言支持：`C`, `C++`, `OpenMP C++`, `Java`, `Python3`, `Golang`, `JavaScript`，题目可以选择使用的语言
 + Markdown & MathJax 支持
 + 比赛用户IP限制 (CIDR ranges)
 
@@ -30,7 +29,38 @@
 
 ## 安装
 
-请根据此进行安装:  [https://github.com/QingdaoU/OnlineJudgeDeploy/tree/2.0](https://github.com/QingdaoU/OnlineJudgeDeploy/tree/2.0)
+需要 PostgreSQL 14 或更高版本以及 Redis。容器之间如何配合可以参考 [OnlineJudgeDeploy](https://github.com/QingdaoU/OnlineJudgeDeploy/tree/2.0)，
+但是其中的 `postgres:10` 对本版本来说太旧。
+
+| 环境变量 | 含义 |
+| --- | --- |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | 数据库 |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis，密码可选，但建议设置 |
+| `JUDGE_SERVER_TOKEN` | 随机密钥，与判题服务器的 `TOKEN` 相同，没有设置则容器不会启动 |
+| `ROOT_PASSWORD` | 第一个用户 `root` 的密码。没有设置则随机生成，并在第一次启动时写入容器日志 |
+| `FORCE_HTTPS` | 将 http 重定向到 https |
+| `LOWER_IP_HEADER` | 前面有代理时，包含客户端 IP 的请求头，小写，例如 `x_real_ip`。否则所有用户共用登录失败次数限制 |
+| `CSRF_TRUSTED_ORIGINS` | 仅当代理修改了 `Host` 请求头时需要：网站的公开地址，例如 `https://oj.example.com`，用逗号分隔。后台设置的网站 Base URL 始终被信任 |
+| `SENTRY_DSN` | 将错误发送到自己的 Sentry 项目，默认关闭 |
+
+### 从 Django 3.2 的版本升级
+
+1. 备份数据库，例如使用 `pg_dump`。
+2. 如果 PostgreSQL 低于 14，请用空的数据目录启动新版本，再恢复备份。新版本不能读取旧的大版本的数据目录。
+   数据库版本过低时，容器会在修改任何数据之前停止。
+3. 启动新镜像，它会自动迁移数据表，用户的密码和登录状态保持不变。
+4. 语言配置保存在数据库中。执行以下命令可以获得新的编译选项和名称，但会覆盖自己修改过的语言配置：
+   `python3 manage.py shell -c "from options.options import SysOptions; SysOptions.reset_languages()"`
+
+## 测试
+
+需要 PostgreSQL 和 Redis，环境变量见 `oj/dev_settings.py`，容器见 `init_db.sh`。
+
+```bash
+pip install -r deploy/requirements.txt
+mkdir -p data/config && openssl rand -hex 32 > data/config/secret.key
+python manage.py test
+```
 
 ## 文档
 

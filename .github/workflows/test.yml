@@ -1,0 +1,62 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      # the ports of oj/dev_settings.py
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: onlinejudge
+          POSTGRES_USER: onlinejudge
+          POSTGRES_PASSWORD: onlinejudge
+        ports:
+        - 5435:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports:
+        - 6380:6379
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - run: |
+        # psycopg2 is compiled
+        sudo apt-get update && sudo apt-get install -y libpq-dev
+        pip install -r deploy/requirements.txt
+        openssl rand -hex 16 > data/config/secret.key
+
+    - run: python manage.py makemigrations --check --dry-run
+
+    - run: python manage.py test
+
+    # builds the front end of the branch FE of the same repository
+    - name: Build the image
+      run: docker build --build-arg "FE_REPO=$GITHUB_REPOSITORY" -t oj-backend .
+
+    - name: Start the image
+      run: |
+        docker run -d --name oj --network host \
+          -e POSTGRES_HOST=127.0.0.1 -e POSTGRES_PORT=5435 -e POSTGRES_DB=onlinejudge \
+          -e POSTGRES_USER=onlinejudge -e POSTGRES_PASSWORD=onlinejudge \
+          -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6380 -e "JUDGE_SERVER_TOKEN=$(openssl rand -hex 32)" oj-backend
+        timeout 120 sh -c 'until curl -sf http://127.0.0.1:8000/api/website; do sleep 1; done'
+        curl -sf http://127.0.0.1:8000/ | grep -q '<div id="\?app'
+        curl -sf http://127.0.0.1:8000/admin/ | grep -q '<div id="\?app'
+
+    - name: Logs
+      if: failure()
+      run: docker logs oj

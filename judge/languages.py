@@ -46,7 +46,7 @@ _c_lang_spj_compile = {
 
 _c_lang_spj_config = {
     "exe_name": "spj-{spj_version}",
-    "command": "{exe_path} {in_file_path} {user_out_file_path}",
+    "command": "{exe_path} {in_file_path} {user_out_file_path} {ans_file_path}",
     "seccomp_rule": "c_cpp"
 }
 
@@ -93,7 +93,7 @@ _cpp_lang_spj_compile = {
 
 _cpp_lang_spj_config = {
     "exe_name": "spj-{spj_version}",
-    "command": "{exe_path} {in_file_path} {user_out_file_path}",
+    "command": "{exe_path} {in_file_path} {user_out_file_path} {ans_file_path}",
     "seccomp_rule": "c_cpp"
 }
 
@@ -123,8 +123,8 @@ class Main {
         "compile_command": "/usr/bin/javac {src_path} -d {exe_dir}"
     },
     "run": {
-        "command": "/usr/bin/java -cp {exe_dir} -XX:MaxRAM={max_memory}k Main",
-        "seccomp_rule": None,
+        "command": "/usr/bin/java -cp {exe_dir} -XX:MaxRAM={max_memory}k -XX:-UsePerfData Main",
+        "seccomp_rule": "java",
         "env": default_env,
         "memory_limit_check_only": 1
     }
@@ -153,7 +153,7 @@ print(add(1, 2))
     },
     "run": {
         "command": "/usr/bin/python3 -BS {exe_path}",
-        "seccomp_rule": "general",
+        "seccomp_rule": {ProblemIOMode.standard: "general", ProblemIOMode.file: "general_file_io"},
         "env": default_env
     }
 }
@@ -179,15 +179,15 @@ func main() {
     "compile": {
         "src_name": "main.go",
         "exe_name": "main",
-        "max_cpu_time": 3000,
-        "max_real_time": 5000,
+        "max_cpu_time": 10000,
+        "max_real_time": 20000,
         "max_memory": 1024 * 1024 * 1024,
         "compile_command": "/usr/bin/go build -o {exe_path} {src_path}",
         "env": ["GOCACHE=/tmp", "GOPATH=/tmp", "GOMAXPROCS=1"] + default_env
     },
     "run": {
         "command": "{exe_path}",
-        "seccomp_rule": "golang",
+        "seccomp_rule": {ProblemIOMode.standard: "golang", ProblemIOMode.file: "golang_file_io"},
         "env": ["GOMAXPROCS=1"] + default_env,
         "memory_limit_check_only": 1
     }
@@ -256,7 +256,7 @@ int main() {
     },
     "run": {
         "command": "{exe_path}",
-        "seccomp_rule": "pcpp",
+        "seccomp_rule": {ProblemIOMode.standard: "pcpp", ProblemIOMode.file: "pcpp_file_io"},
         "env": ["OMP_NUM_THREADS=4"] + default_env,
         "memory_limit_check_only": 1
     }
@@ -264,12 +264,12 @@ int main() {
 
 languages = [
     {"config": _c_lang_config, "name": "C", "description": "GCC 13", "content_type": "text/x-csrc",
-      "spj": {"compile": _c_lang_spj_compile, "config": _c_lang_spj_config}},
-    {"config": _cpp_lang_config, "name": "C++", "description": "GCC 13", "content_type": "text/x-c++src", 
-      "spj": {"compile": _cpp_lang_spj_compile, "config": _cpp_lang_spj_config}},
+     "spj": {"compile": _c_lang_spj_compile, "config": _c_lang_spj_config}},
+    {"config": _cpp_lang_config, "name": "C++", "description": "GCC 13", "content_type": "text/x-c++src",
+     "spj": {"compile": _cpp_lang_spj_compile, "config": _cpp_lang_spj_config}},
     {"config": _pcpp_lang_config, "name": "pcpp", "description": "OpenMP C++", "content_type": "text/x-c++src"},
     {"config": _java_lang_config, "name": "Java", "description": "Temurin 21", "content_type": "text/x-java"},
-    {"config": _py3_lang_config, "name": "Python3", "description": "Python 3.12", "content_type": "text/x-python"},
-    {"config": _go_lang_config, "name": "Golang", "description": "Golang 1.22", "content_type": "text/x-go"},
+    {"config": _py3_lang_config, "name": "Python3", "description": "Python 3.13", "content_type": "text/x-python"},
+    {"config": _go_lang_config, "name": "Golang", "description": "Golang 1.24", "content_type": "text/x-go"},
     {"config": _node_lang_config, "name": "JavaScript", "description": "Node.js 20", "content_type": "text/javascript"},
 ]

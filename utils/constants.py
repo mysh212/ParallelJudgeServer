@@ -23,7 +23,9 @@ class ContestRuleType(Choices):
 
 class CacheKey:
     waiting_queue = "waiting_queue"
-    contest_rank_cache = "contest_rank_cache"
+    login_failures = "login_failures"
+    contest_rank_cache = "contest_rank"
+    contest_rank_version = "contest_rank_version"
     website_config = "website_config"
 
 

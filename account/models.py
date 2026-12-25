@@ -103,17 +103,17 @@ class UserProfile(models.Model):
 
     def add_accepted_problem_number(self):
         self.accepted_number = models.F("accepted_number") + 1
-        self.save()
+        self.save(update_fields=["accepted_number"])
 
     def add_submission_number(self):
         self.submission_number = models.F("submission_number") + 1
-        self.save()
+        self.save(update_fields=["submission_number"])
 
     # 计算总分时， 应先减掉上次该题所得分数， 然后再加上本次所得分数
     def add_score(self, this_time_score, last_time_score=None):
         last_time_score = last_time_score or 0
         self.total_score = models.F("total_score") - last_time_score + this_time_score
-        self.save()
+        self.save(update_fields=["total_score"])
 
     class Meta:
         db_table = "user_profile"

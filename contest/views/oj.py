@@ -3,11 +3,10 @@ import io
 import xlsxwriter
 from django.http import HttpResponse
 from django.utils.timezone import now
-from django.core.cache import cache
 
 from problem.models import Problem
 from utils.api import APIView, validate_serializer
-from utils.constants import CacheKey, CONTEST_PASSWORD_SESSION_KEY
+from utils.constants import CONTEST_PASSWORD_SESSION_KEY
 from utils.shortcuts import datetime2str, check_is_id
 from account.models import AdminType
 from account.decorators import login_required, check_contest_permission, check_contest_password
@@ -17,6 +16,7 @@ from ..models import ContestAnnouncement, Contest, OIContestRank, ACMContestRank
 from ..serializers import ContestAnnouncementSerializer
 from ..serializers import ContestSerializer, ContestPasswordVerifySerializer
 from ..serializers import OIContestRankSerializer, ACMContestRankSerializer
+from ..utils import get_cached_rank
 
 
 class ContestAnnouncementListAPI(APIView):
@@ -135,11 +135,7 @@ class ContestRankAPI(APIView):
         if force_refresh == "1" and is_contest_admin:
             qs = self.get_rank()
         else:
-            cache_key = f"{CacheKey.contest_rank_cache}:{self.contest.id}"
-            qs = cache.get(cache_key)
-            if not qs:
-                qs = self.get_rank()
-                cache.set(cache_key, qs)
+            qs = get_cached_rank(self.contest.id, self.get_rank)
 
         if download_csv:
             data = serializer(qs, many=True, is_contest_admin=is_contest_admin).data
@@ -162,7 +158,9 @@ class ContestRankAPI(APIView):
                     worksheet.write_string(index + 1, 2, item["user"]["real_name"] or "")
                     worksheet.write_string(index + 1, 3, str(item["total_score"]))
                     for k, v in item["submission_info"].items():
-                        worksheet.write_string(index + 1, 4 + problem_ids.index(int(k)), str(v))
+                        # the problem may be hidden now
+                        if int(k) in problem_ids:
+                            worksheet.write_string(index + 1, 4 + problem_ids.index(int(k)), str(v))
             else:
                 worksheet.write("D1", "AC")
                 worksheet.write("E1", "Total Submission")
@@ -178,7 +176,9 @@ class ContestRankAPI(APIView):
                     worksheet.write_string(index + 1, 4, str(item["submission_number"]))
                     worksheet.write_string(index + 1, 5, str(item["total_time"]))
                     for k, v in item["submission_info"].items():
-                        worksheet.write_string(index + 1, 6 + problem_ids.index(int(k)), str(v["is_ac"]))
+                        # the problem may be hidden now
+                        if int(k) in problem_ids:
+                            worksheet.write_string(index + 1, 6 + problem_ids.index(int(k)), str(v["is_ac"]))
 
             workbook.close()
             f.seek(0)

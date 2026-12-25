@@ -59,12 +59,16 @@ def datetime2str(value, format="iso-8601"):
 
 
 def timestamp2utcstr(value):
-    return datetime.datetime.utcfromtimestamp(value).isoformat()
+    return datetime.datetime.fromtimestamp(value, datetime.timezone.utc).replace(tzinfo=None).isoformat()
 
 
 def natural_sort_key(s, _nsre=re.compile(r"(\d+)")):
     return [int(text) if text.isdigit() else text.lower()
             for text in re.split(_nsre, s)]
+
+
+# otherwise a wrong port blocks the request for minutes
+SMTP_TIMEOUT = 30
 
 
 def send_email(smtp_config, from_name, to_email, to_name, subject, content):
@@ -76,14 +80,16 @@ def send_email(smtp_config, from_name, to_email, to_name, subject, content):
                          login=smtp_config["email"],
                          password=smtp_config["password"],
                          port=smtp_config["port"],
-                         tls=smtp_config["tls"])
+                         tls=smtp_config["tls"],
+                         timeout=SMTP_TIMEOUT)
 
 
 def get_env(name, default=""):
     return os.environ.get(name, default)
 
 
-def DRAMATIQ_WORKER_ARGS(time_limit=3600_000, max_retries=0, max_age=7200_000):
+def DRAMATIQ_WORKER_ARGS(time_limit=3600_000, max_retries=0, max_age=24 * 3600_000):
+    # older tasks are dropped, so max_age has to be longer than any queue
     return {"max_retries": max_retries, "time_limit": time_limit, "max_age": max_age}
 
 

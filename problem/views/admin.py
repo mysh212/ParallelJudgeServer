@@ -1,15 +1,17 @@
+import functools
 import hashlib
 import json
 import os
-# import shutil
+import shutil
 import tempfile
 import zipfile
-from wsgiref.util import FileWrapper
+import zlib
+import xml.etree.ElementTree as ET
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.http import StreamingHttpResponse, FileResponse
+from django.http import FileResponse
 
 from account.decorators import problem_permission_required, ensure_created_by
 from contest.models import Contest, ContestStatus
@@ -31,6 +33,48 @@ from ..serializers import (CreateContestProblemSerializer, CompileSPJSerializer,
 from ..utils import TEMPLATE_BASE, build_problem_template
 
 
+# A small zip file can contain an enormous amount of data. Every file is read into the memory.
+MAX_FILE_SIZE = 512 * 1024 * 1024
+MAX_TOTAL_SIZE = 4 * MAX_FILE_SIZE
+# e.g. a wrong checksum, broken data, a password or an unknown compression
+ZIP_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError)
+
+
+def check_zip_size(zip_file, names):
+    # zipfile never returns more than the size given here
+    sizes = [zip_file.getinfo(name).file_size for name in names]
+    if sizes and (max(sizes) > MAX_FILE_SIZE or sum(sizes) > MAX_TOTAL_SIZE):
+        raise APIError("The files in the zip file are too large")
+
+
+def get_free_display_id(display_id):
+    """For imported problems, their display IDs come from another site"""
+    result, number = display_id, 2
+    while Problem.objects.filter(_id=result, contest_id__isnull=True).exists():
+        result = f"{display_id}-{number}"
+        number += 1
+    return result
+
+
+def check_unique_display_id(func):
+    """Two requests at the same time both pass the check in the view, the database refuses the second one"""
+    @functools.wraps(func)
+    def wrapper(self, request, *args, **kwargs):
+        try:
+            with transaction.atomic():
+                return func(self, request, *args, **kwargs)
+        except IntegrityError:
+            return self.error("Display ID already exists")
+    return wrapper
+
+
+def add_tags(problem, names):
+    for name in names:
+        # names are not unique in the database
+        tag = ProblemTag.objects.filter(name=name).order_by("id").first() or ProblemTag.objects.create(name=name)
+        problem.tags.add(tag)
+
+
 class TestCaseZipProcessor(object):
     def process_zip(self, uploaded_zip_file, spj, dir=""):
         try:
@@ -42,6 +86,11 @@ class TestCaseZipProcessor(object):
         if not test_case_list:
             raise APIError("Empty file")
 
+        # the answer is optional for a special judge, but testlib checkers need it
+        spj_answers = self.get_spj_answers(name_list, test_case_list, dir=dir) if spj else {}
+        files = test_case_list + list(spj_answers.values())
+        check_zip_size(zip_file, [f"{dir}{item}" for item in files])
+
         test_case_id = rand_str()
         test_case_dir = os.path.join(settings.TEST_CASE_DIR, test_case_id)
         os.mkdir(test_case_dir)
@@ -50,13 +99,17 @@ class TestCaseZipProcessor(object):
         size_cache = {}
         md5_cache = {}
 
-        for item in test_case_list:
-            with open(os.path.join(test_case_dir, item), "wb") as f:
-                content = zip_file.read(f"{dir}{item}").replace(b"\r\n", b"\n")
-                size_cache[item] = len(content)
-                if item.endswith(".out"):
-                    md5_cache[item] = hashlib.md5(content.rstrip()).hexdigest()
-                f.write(content)
+        try:
+            for item in files:
+                with open(os.path.join(test_case_dir, item), "wb") as f:
+                    content = zip_file.read(f"{dir}{item}").replace(b"\r\n", b"\n")
+                    size_cache[item] = len(content)
+                    if item.endswith(".out"):
+                        md5_cache[item] = hashlib.md5(content.rstrip()).hexdigest()
+                    f.write(content)
+        except ZIP_ERRORS:
+            shutil.rmtree(test_case_dir, ignore_errors=True)
+            raise APIError("Bad zip file")
         test_case_info = {"spj": spj, "test_cases": {}}
 
         info = []
@@ -64,6 +117,9 @@ class TestCaseZipProcessor(object):
         if spj:
             for index, item in enumerate(test_case_list):
                 data = {"input_name": item, "input_size": size_cache[item]}
+                if item in spj_answers:
+                    data["output_name"] = spj_answers[item]
+                    data["output_size"] = size_cache[spj_answers[item]]
                 info.append(data)
                 test_case_info["test_cases"][str(index + 1)] = data
         else:
@@ -85,6 +141,10 @@ class TestCaseZipProcessor(object):
             os.chmod(os.path.join(test_case_dir, item), 0o640)
 
         return info, test_case_id
+
+    def get_spj_answers(self, name_list, input_names, dir=""):
+        answers = {item: item[:-len(".in")] + ".out" for item in input_names}
+        return {k: v for k, v in answers.items() if f"{dir}{v}" in name_list}
 
     def filter_name_list(self, name_list, spj, dir=""):
         ret = []
@@ -131,17 +191,22 @@ class TestCaseAPI(CSRFExemptAPIView, TestCaseZipProcessor):
         test_case_dir = os.path.join(settings.TEST_CASE_DIR, problem.test_case_id)
         if not os.path.isdir(test_case_dir):
             return self.error("Test case does not exists")
-        name_list = self.filter_name_list(os.listdir(test_case_dir), problem.spj)
+        all_names = os.listdir(test_case_dir)
+        name_list = self.filter_name_list(all_names, problem.spj)
+        if problem.spj:
+            name_list.extend(self.get_spj_answers(all_names, name_list).values())
         name_list.append("info")
-        file_name = os.path.join(test_case_dir, problem.test_case_id + ".zip")
-        with zipfile.ZipFile(file_name, "w") as file:
+        # not in test_case_dir, somebody else may download it at the same time
+        tmp_file = tempfile.TemporaryFile()
+        with zipfile.ZipFile(tmp_file, "w") as file:
             for test_case in name_list:
                 file.write(f"{test_case_dir}/{test_case}", test_case)
-        response = StreamingHttpResponse(FileWrapper(open(file_name, "rb")),
-                                         content_type="application/octet-stream")
+        size = tmp_file.tell()
+        tmp_file.seek(0)
+        response = FileResponse(tmp_file, content_type="application/octet-stream")
 
         response["Content-Disposition"] = f"attachment; filename=problem_{problem.id}_test_cases.zip"
-        response["Content-Length"] = os.path.getsize(file_name)
+        response["Content-Length"] = size
         return response
 
     def post(self, request):
@@ -152,11 +217,13 @@ class TestCaseAPI(CSRFExemptAPIView, TestCaseZipProcessor):
         else:
             return self.error("Upload failed")
         zip_file = f"/tmp/{rand_str()}.zip"
-        with open(zip_file, "wb") as f:
-            for chunk in file:
-                f.write(chunk)
-        info, test_case_id = self.process_zip(zip_file, spj=spj)
-        os.remove(zip_file)
+        try:
+            with open(zip_file, "wb") as f:
+                for chunk in file:
+                    f.write(chunk)
+            info, test_case_id = self.process_zip(zip_file, spj=spj)
+        finally:
+            os.remove(zip_file)
         return self.success({"id": test_case_id, "info": info, "spj": spj})
 
 
@@ -199,6 +266,7 @@ class ProblemBase(APIView):
 class ProblemAPI(ProblemBase):
     @problem_permission_required
     @validate_serializer(CreateProblemSerializer)
+    @check_unique_display_id
     def post(self, request):
         data = request.data
         _id = data["_id"]
@@ -216,12 +284,7 @@ class ProblemAPI(ProblemBase):
         data["created_by"] = request.user
         problem = Problem.objects.create(**data)
 
-        for item in tags:
-            try:
-                tag = ProblemTag.objects.get(name=item)
-            except ProblemTag.DoesNotExist:
-                tag = ProblemTag.objects.create(name=item)
-            problem.tags.add(tag)
+        add_tags(problem, tags)
         return self.success(ProblemAdminSerializer(problem).data)
 
     @problem_permission_required
@@ -253,6 +316,7 @@ class ProblemAPI(ProblemBase):
 
     @problem_permission_required
     @validate_serializer(EditProblemSerializer)
+    @check_unique_display_id
     def put(self, request):
         data = request.data
         problem_id = data.pop("id")
@@ -278,15 +342,11 @@ class ProblemAPI(ProblemBase):
 
         for k, v in data.items():
             setattr(problem, k, v)
-        problem.save()
+        # the judge may update the statistics at the same time
+        problem.save(update_fields=list(data))
 
         problem.tags.remove(*problem.tags.all())
-        for tag in tags:
-            try:
-                tag = ProblemTag.objects.get(name=tag)
-            except ProblemTag.DoesNotExist:
-                tag = ProblemTag.objects.create(name=tag)
-            problem.tags.add(tag)
+        add_tags(problem, tags)
 
         return self.success()
 
@@ -309,6 +369,7 @@ class ProblemAPI(ProblemBase):
 
 class ContestProblemAPI(ProblemBase):
     @validate_serializer(CreateContestProblemSerializer)
+    @check_unique_display_id
     def post(self, request):
         data = request.data
         try:
@@ -337,12 +398,7 @@ class ContestProblemAPI(ProblemBase):
         data["created_by"] = request.user
         problem = Problem.objects.create(**data)
 
-        for item in tags:
-            try:
-                tag = ProblemTag.objects.get(name=item)
-            except ProblemTag.DoesNotExist:
-                tag = ProblemTag.objects.create(name=item)
-            problem.tags.add(tag)
+        add_tags(problem, tags)
         return self.success(ProblemAdminSerializer(problem).data)
 
     def get(self, request):
@@ -373,6 +429,7 @@ class ContestProblemAPI(ProblemBase):
         return self.success(self.paginate_data(request, problems, ProblemAdminSerializer))
 
     @validate_serializer(EditContestProblemSerializer)
+    @check_unique_display_id
     def put(self, request):
         data = request.data
         user = request.user
@@ -408,15 +465,11 @@ class ContestProblemAPI(ProblemBase):
 
         for k, v in data.items():
             setattr(problem, k, v)
-        problem.save()
+        # the judge may update the statistics at the same time
+        problem.save(update_fields=list(data))
 
         problem.tags.remove(*problem.tags.all())
-        for tag in tags:
-            try:
-                tag = ProblemTag.objects.get(name=tag)
-            except ProblemTag.DoesNotExist:
-                tag = ProblemTag.objects.create(name=tag)
-            problem.tags.add(tag)
+        add_tags(problem, tags)
         return self.success()
 
     def delete(self, request):
@@ -440,6 +493,7 @@ class ContestProblemAPI(ProblemBase):
 class MakeContestProblemPublicAPIView(APIView):
     @validate_serializer(ContestProblemMakePublicSerializer)
     @problem_permission_required
+    @check_unique_display_id
     def post(self, request):
         data = request.data
         display_id = data.get("display_id")
@@ -451,10 +505,12 @@ class MakeContestProblemPublicAPIView(APIView):
         except Problem.DoesNotExist:
             return self.error("Problem does not exist")
 
+        if problem.contest:
+            ensure_created_by(problem.contest, request.user)
         if not problem.contest or problem.is_public:
             return self.error("Already be a public problem")
         problem.is_public = True
-        problem.save()
+        problem.save(update_fields=["is_public"])
         # https://docs.djangoproject.com/en/1.11/topics/db/queries/#copying-model-instances
         tags = problem.tags.all()
         problem.pk = None
@@ -470,6 +526,7 @@ class MakeContestProblemPublicAPIView(APIView):
 
 class AddContestProblemAPI(APIView):
     @validate_serializer(AddContestProblemSerializer)
+    @check_unique_display_id
     def post(self, request):
         data = request.data
         try:
@@ -477,9 +534,14 @@ class AddContestProblemAPI(APIView):
             problem = Problem.objects.get(id=data["problem_id"])
         except (Contest.DoesNotExist, Problem.DoesNotExist):
             return self.error("Contest or Problem does not exist")
+        # the owner of the contest can download the test cases of its problems
+        ensure_created_by(contest, request.user)
+        ensure_created_by(problem.contest or problem, request.user)
 
         if contest.status == ContestStatus.CONTEST_ENDED:
             return self.error("Contest has ended")
+        if problem.rule_type != contest.rule_type:
+            return self.error("Invalid rule type")
         if Problem.objects.filter(contest=contest, _id=data["display_id"]).exists():
             return self.error("Duplicate display id in this contest")
 
@@ -522,7 +584,7 @@ class ExportProblemAPI(APIView):
             zip_file.write(filename=os.path.join(problem_test_case_dir, v["input_name"]),
                            arcname=f"{index}/testcase/{v['input_name']}",
                            compress_type=compression)
-            if not info["spj"]:
+            if v.get("output_name"):
                 zip_file.write(filename=os.path.join(problem_test_case_dir, v["output_name"]),
                                arcname=f"{index}/testcase/{v['output_name']}",
                                compress_type=compression)
@@ -536,9 +598,14 @@ class ExportProblemAPI(APIView):
             else:
                 ensure_created_by(problem, request.user)
         path = f"/tmp/{rand_str()}.zip"
-        with zipfile.ZipFile(path, "w") as zip_file:
-            for index, problem in enumerate(problems):
-                self.process_one_problem(zip_file=zip_file, user=request.user, problem=problem, index=index + 1)
+        try:
+            with zipfile.ZipFile(path, "w") as zip_file:
+                for index, problem in enumerate(problems):
+                    self.process_one_problem(zip_file=zip_file, user=request.user, problem=problem, index=index + 1)
+        except Exception:
+            # e.g. the test cases do not exist
+            os.remove(path)
+            raise
         delete_files.send_with_options(args=(path,), delay=300_000)
         resp = FileResponse(open(path, "rb"))
         resp["Content-Type"] = "application/zip"
@@ -549,17 +616,28 @@ class ExportProblemAPI(APIView):
 class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
     request_parsers = ()
 
+    @problem_permission_required
     def post(self, request):
         form = UploadProblemForm(request.POST, request.FILES)
         if form.is_valid():
             file = form.cleaned_data["file"]
             tmp_file = f"/tmp/{rand_str()}.zip"
+        else:
+            return self.error("Upload failed")
+        try:
             with open(tmp_file, "wb") as f:
                 for chunk in file:
                     f.write(chunk)
-        else:
-            return self.error("Upload failed")
+            return self.import_problems(request, tmp_file)
+        except ZIP_ERRORS:
+            raise APIError("Bad zip file")
+        finally:
+            os.remove(tmp_file)
 
+    def import_problems(self, request, tmp_file):
+        """
+        Errors have to be exceptions, otherwise the problems before the wrong one would be kept
+        """
         count = 0
         with zipfile.ZipFile(tmp_file, "r") as zip_file:
             name_list = zip_file.namelist()
@@ -568,16 +646,22 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
                     count += 1
             with transaction.atomic():
                 for i in range(1, count + 1):
+                    if f"{i}/problem.json" not in name_list:
+                        raise APIError(f"{i}/problem.json does not exist")
+                    check_zip_size(zip_file, [f"{i}/problem.json"])
                     with zip_file.open(f"{i}/problem.json") as f:
-                        problem_info = json.load(f)
+                        try:
+                            problem_info = json.load(f)
+                        except ValueError:
+                            raise APIError(f"{i}/problem.json is not a valid JSON file")
                         serializer = ImportProblemSerializer(data=problem_info)
                         if not serializer.is_valid():
-                            return self.error(f"Invalid problem format, error is {serializer.errors}")
+                            raise APIError(f"Invalid problem format, error is {serializer.errors}")
                         else:
                             problem_info = serializer.data
                             for item in problem_info["template"].keys():
                                 if item not in SysOptions.language_names:
-                                    return self.error(f"Unsupported language {item}")
+                                    raise APIError(f"Unsupported language {item}")
 
                         problem_info["display_id"] = problem_info["display_id"][:24]
                         for k, v in problem_info["template"].items():
@@ -586,12 +670,12 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
 
                         spj = problem_info["spj"] is not None
                         rule_type = problem_info["rule_type"]
-                        test_case_score = problem_info["test_case_score"]
+                        test_case_score = problem_info["test_case_score"] or []
 
                         # process test case
                         _, test_case_id = self.process_zip(tmp_file, spj=spj, dir=f"{i}/testcase/")
 
-                        problem_obj = Problem.objects.create(_id=problem_info["display_id"],
+                        problem_obj = Problem.objects.create(_id=get_free_display_id(problem_info["display_id"]),
                                                              title=problem_info["title"],
                                                              description=problem_info["description"]["value"],
                                                              input_description=problem_info["input_description"][
@@ -599,11 +683,13 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
                                                              output_description=problem_info["output_description"][
                                                                  "value"],
                                                              hint=problem_info["hint"]["value"],
-                                                             test_case_score=test_case_score if test_case_score else [],
+                                                             test_case_score=test_case_score,
                                                              time_limit=problem_info["time_limit"],
                                                              memory_limit=problem_info["memory_limit"],
                                                              samples=problem_info["samples"],
                                                              template=problem_info["template"],
+                                                             checker=problem_info["checker"],
+                                                             io_mode=problem_info["io_mode"],
                                                              rule_type=problem_info["rule_type"],
                                                              source=problem_info["source"],
                                                              spj=spj,
@@ -619,9 +705,7 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
                                                              if rule_type == ProblemRuleType.OI else 0,
                                                              test_case_id=test_case_id
                                                              )
-                        for tag_name in problem_info["tags"]:
-                            tag_obj, _ = ProblemTag.objects.get_or_create(name=tag_name)
-                            problem_obj.tags.add(tag_obj)
+                        add_tags(problem_obj, problem_info["tags"])
         return self.success({"import_count": count})
 
 
@@ -646,7 +730,7 @@ class FPSProblemImport(CSRFExemptAPIView):
                 our_lang = "Python3"
             template[our_lang] = TEMPLATE_BASE.format(prepend.get(lang, ""), t["code"], append.get(lang, ""))
         spj = problem_data["spj"] is not None
-        Problem.objects.create(_id=f"fps-{rand_str(4)}",
+        Problem.objects.create(_id=get_free_display_id(f"fps-{rand_str(4)}"),
                                title=problem_data["title"],
                                description=problem_data["description"],
                                input_description=problem_data["input"],
@@ -669,6 +753,7 @@ class FPSProblemImport(CSRFExemptAPIView):
                                difficulty=Difficulty.MID,
                                test_case_id=problem_data["test_case_id"])
 
+    @problem_permission_required
     def post(self, request):
         form = UploadProblemForm(request.POST, request.FILES)
         if form.is_valid():
@@ -680,7 +765,10 @@ class FPSProblemImport(CSRFExemptAPIView):
                 tf.file.flush()
                 os.fsync(tf.file)
 
-                problems = FPSParser(tf.name).parse()
+                try:
+                    problems = FPSParser(tf.name).parse()
+                except (ET.ParseError, ValueError, TypeError) as e:
+                    return self.error(f"Parse FPS file error: {e}")
         else:
             return self.error("Parse upload file error")
 
@@ -690,14 +778,18 @@ class FPSProblemImport(CSRFExemptAPIView):
                 test_case_id = rand_str()
                 test_case_dir = os.path.join(settings.TEST_CASE_DIR, test_case_id)
                 os.mkdir(test_case_dir)
+                # like in process_zip, user programs must not be able to read the answers
+                os.chmod(test_case_dir, 0o710)
                 score = []
                 for item in helper.save_test_case(_problem, test_case_dir)["test_cases"].values():
                     score.append({"score": 0, "input_name": item["input_name"],
-                                  "output_name": item.get("output_name")})
+                                  "output_name": item.get("output_name", "-")})
+                for name in os.listdir(test_case_dir):
+                    os.chmod(os.path.join(test_case_dir, name), 0o640)
                 problem_data = helper.save_image(_problem, settings.UPLOAD_DIR, settings.UPLOAD_PREFIX)
                 s = FPSProblemSerializer(data=problem_data)
                 if not s.is_valid():
-                    return self.error(f"Parse FPS file error: {s.errors}")
+                    raise APIError(f"Parse FPS file error: {s.errors}")
                 problem_data = s.data
                 problem_data["test_case_id"] = test_case_id
                 problem_data["test_case_score"] = score

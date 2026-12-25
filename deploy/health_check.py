@@ -5,7 +5,7 @@ if __name__ == "__main__":
         with xmlrpc.client.ServerProxy("http://localhost:9005/RPC2") as server:
             info = server.supervisor.getAllProcessInfo()
             error_states = list(filter(lambda x: x["state"] != 20, info))
-            exit(len(error_states))
+            exit(1 if error_states else 0)
     except Exception as e:
-        print(e.with_traceback())
+        print(repr(e))
         exit(1)

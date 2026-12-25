@@ -7,7 +7,7 @@ from options.options import SysOptions
 # from judge.dispatcher import JudgeDispatcher
 from problem.models import Problem, ProblemRuleType
 from utils.api import APIView, validate_serializer
-from utils.cache import cache
+from utils.cache import get_redis
 from utils.captcha import Captcha
 from utils.throttling import TokenBucket
 from ..models import Submission
@@ -23,13 +23,13 @@ class SubmissionAPI(APIView):
         if auth_method == "api_key":
             return
         user_bucket = TokenBucket(key=str(request.user.id),
-                                  redis_conn=cache, **SysOptions.throttling["user"])
+                                  redis_conn=get_redis(), **SysOptions.throttling["user"])
         can_consume, wait = user_bucket.consume()
         if not can_consume:
             return "Please wait %d seconds" % (int(wait))
 
         # ip_bucket = TokenBucket(key=request.session["ip"],
-        #                         redis_conn=cache, **SysOptions.throttling["ip"])
+        #                         redis_conn=get_redis(), **SysOptions.throttling["ip"])
         # can_consume, wait = ip_bucket.consume()
         # if not can_consume:
         #     return "Captcha is required"
@@ -100,6 +100,9 @@ class SubmissionAPI(APIView):
 
         if submission.problem.rule_type == ProblemRuleType.OI or request.user.is_admin_role():
             submission_data = SubmissionModelSerializer(submission).data
+            if not request.user.is_admin_role():
+                # it may be shared with everybody
+                submission_data.pop("ip")
         else:
             submission_data = SubmissionSafeModelSerializer(submission).data
         # 是否有权限取消共享

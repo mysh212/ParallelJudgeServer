@@ -1,18 +1,26 @@
+import os
+import tempfile
 import time
 
+from io import BytesIO
 from unittest import mock
 from datetime import timedelta
 from copy import deepcopy
 
 from django.contrib import auth
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils.timezone import now
 from otpauth import OtpAuth
+from PIL import Image
 
 from utils.api.tests import APIClient, APITestCase
+from utils.cache import cache
 from utils.shortcuts import rand_str
 from options.options import SysOptions
 
-from .models import AdminType, ProblemPermission, User
+from contest.models import Contest
+from problem.models import Problem
+from .models import AdminType, ProblemPermission, User, UserProfile
 from utils.constants import ContestRuleType
 
 
@@ -322,6 +330,13 @@ class ApplyResetPasswordAPITest(CaptchaTest):
         self.assertSuccess(resp)
         send_email_send.assert_called()
 
+    def test_shared_email(self, send_email_send):
+        # users can be imported with the same address
+        User.objects.create(username="other", email="Test@oj.com")
+        resp = self.client.post(self.url, data=self.data)
+        self.assertFailed(resp, "Several users have this email, please ask the administrator")
+        send_email_send.assert_not_called()
+
     def test_apply_reset_password_twice_in_20_mins(self, send_email_send):
         self.test_apply_reset_password()
         send_email_send.reset_mock()
@@ -493,8 +508,56 @@ class UserRankAPITest(APITestCase):
 
 
 class ProfileProblemDisplayIDRefreshAPITest(APITestCase):
-    def setUp(self):
-        pass
+    def test_refresh(self):
+        user = self.create_user("test", "test123")
+        data = dict(title="t", description="d", input_description="i", output_description="o", samples=[], test_case_id="a",
+                    test_case_score=[], languages=["C"], template={}, created_by=user, time_limit=1, memory_limit=1)
+        problems = [Problem.objects.create(_id=f"new{i}", rule_type="OI" if i == 2 else "ACM", visible=i != 0, **data)
+                    for i in range(3)]
+        first, second, third = [str(item.id) for item in problems]
+        UserProfile.objects.filter(user=user).update(
+            # not in the order of the database, and one problem was deleted
+            acm_problems_status={"problems": {"0": {"_id": "deleted"}, second: {"_id": "old1"}, first: {"_id": "old0"}}},
+            oi_problems_status={"problems": {third: {"_id": "old2"}}})
+        self.assertSuccess(self.client.get(self.reverse("display_id_fresh")))
+        profile = UserProfile.objects.get(user=user)
+        self.assertEqual(profile.acm_problems_status["problems"],
+                         {"0": {"_id": "deleted"}, first: {"_id": "new0"}, second: {"_id": "new1"}})
+        self.assertEqual(profile.oi_problems_status["problems"], {third: {"_id": "new2"}})
+
+
+class DisabledUserTest(APITestCase):
+    def test_existing_session(self):
+        user = self.create_admin()
+        contest = Contest.objects.create(title="c", description="d", real_time_rank=True, rule_type="ACM", created_by=user,
+                                         start_time=now(), end_time=now() + timedelta(hours=1))
+        requests = [(self.reverse("contest_admin_api"), {}), (self.reverse("contest_problem_api"), {"contest_id": contest.id})]
+        for url, data in requests:
+            self.assertSuccess(self.client.get(url, data))
+        User.objects.filter(id=user.id).update(is_disabled=True)
+        for url, data in requests:
+            self.assertFailed(self.client.get(url, data))
+
+    def test_sso(self):
+        user = self.create_user("test", "test123", login=False)
+        User.objects.filter(id=user.id).update(auth_token="token")
+        self.assertSuccess(self.client.post(self.reverse("sso_api"), {"token": "token"}))
+        User.objects.filter(id=user.id).update(is_disabled=True)
+        self.assertFailed(self.client.post(self.reverse("sso_api"), {"token": "token"}), "User does not exist")
+
+
+class ParallelUpdateTest(APITestCase):
+    def test_profile_does_not_overwrite_results(self):
+        user = self.create_user("test", "test123")
+
+        def judged(*args):
+            UserProfile.objects.filter(user=user).update(accepted_number=5)
+            return mock.DEFAULT
+
+        with mock.patch("account.views.oj.setattr", side_effect=judged, wraps=setattr, create=True):
+            self.assertSuccess(self.client.put(self.reverse("user_profile_api"), {"mood": "hi"}))
+        profile = UserProfile.objects.get(user=user)
+        self.assertEqual((profile.accepted_number, profile.mood), (5, "hi"))
 
 
 class AdminUserTest(APITestCase):
@@ -524,6 +587,15 @@ class AdminUserTest(APITestCase):
         self.assertEqual(resp_data["problem_permission"], ProblemPermission.NONE)
 
         self.assertTrue(self.regular_user.check_password("test"))
+
+    def test_edit_user_without_own_email(self):
+        User.objects.create(username="other", email="Same@qq.com")
+        for old, new, error in ((None, None, None), ("same@qq.com", "same@qq.com", None), (None, "same@qq.com", "Email already exists"),
+                                (None, "no email", "Invalid email"), ("no email", "", None)):
+            User.objects.filter(id=self.regular_user.id).update(email=old)
+            resp = self.client.put(self.url, data=dict(self.data, email=new, is_disabled=True))
+            self.assertEqual(resp.data["data"] if resp.data["error"] else None, error)
+            self.assertEqual(User.objects.get(id=self.regular_user.id).email, old if error else new or None)
 
     def test_edit_user_password(self):
         data = self.data
@@ -591,6 +663,20 @@ class AdminUserTest(APITestCase):
         # no user is created
         self.assertEqual(User.objects.all().count(), 2)
 
+    def test_names_that_only_differ_in_case(self):
+        resp = self.client.post(self.url, {"users": [["TEST", "pass1", "a@e.com", "a"]]})
+        self.assertFailed(resp, "DETAIL:  Key (username)=(test) already exists.")
+        # older versions did not change the case
+        user = self.create_user("Alice", "test123", login=False)
+        resp = self.client.post(self.reverse("check_username_or_email"), {"username": "alice"})
+        self.assertTrue(resp.data["data"]["username"])
+        with mock.patch("account.views.oj.Captcha.check", return_value=True):
+            resp = self.client.post(self.reverse("user_register_api"), {"username": "alice", "password": "test123",
+                                                                        "email": "alice@e.com", "captcha": "a"})
+        self.assertFailed(resp, "Username already exists")
+        self.assertFailed(self.client.put(self.url, dict(self.data, username="alice")), "Username already exists")
+        self.assertSuccess(self.client.put(self.url, dict(self.data, id=user.id, username="alice")))
+
     def test_delete_users(self):
         self.test_import_users()
         user_ids = User.objects.filter(username__in=["user1", "user2"]).values_list("id", flat=True)
@@ -644,3 +730,135 @@ class OpenAPIAppkeyAPITest(APITestCase):
         resp = self.client.post(self.url, data={})
         self.assertSuccess(resp)
         self.assertEqual(resp.data["data"]["appkey"], User.objects.get(username=self.user.username).open_api_appkey)
+
+
+class PrivacyAPITest(APITestCase):
+    def setUp(self):
+        self.user = self.create_user("alice", "test123", login=False)
+        profile = self.user.userprofile
+        profile.real_name = "secret name"
+        profile.submission_number = 1
+        profile.acm_problems_status = {"problems": {"1": {}}, "contest_problems": {"2": {}}}
+        profile.oi_problems_status = {"contest_problems": {"2": {}}}
+        profile.save()
+
+    def assertHidden(self, resp, *keys):
+        self.assertSuccess(resp)
+        content = resp.content.decode()
+        for key in keys:
+            self.assertNotIn(key, content)
+
+    def test_rank(self):
+        self.assertHidden(self.client.get(self.reverse("user_rank_api")), "secret name", "problems", "email")
+
+    def test_profile_of_others(self):
+        self.create_user("bob", "test123")
+        resp = self.client.get(self.reverse("user_profile_api"), {"username": "alice"})
+        self.assertHidden(resp, "secret name", "contest_problems", "email", "last_login", "two_factor_auth")
+        self.assertEqual(resp.data["data"]["acm_problems_status"], {"problems": {"1": {}}})
+
+    def test_own_profile(self):
+        self.client.login(username="alice", password="test123")
+        resp = self.client.get(self.reverse("user_profile_api"))
+        self.assertHidden(resp, "contest_problems")
+        self.assertEqual(resp.data["data"]["real_name"], "secret name")
+        self.assertIn("email", resp.data["data"]["user"])
+
+
+class LoginLimitTest(APITestCase):
+    def setUp(self):
+        self.user = self.create_user("limited", "test123", login=False)
+        self.url = self.reverse("user_login_api")
+
+    def login(self, password, username="Limited", **kwargs):
+        headers = {k: kwargs.pop(k) for k in list(kwargs) if k.startswith("HTTP_")}
+        return self.client.post(self.url, data={"username": username, "password": password, **kwargs}, **headers)
+
+    def assertLimited(self, **kwargs):
+        for _ in range(10):
+            self.assertEqual(self.login("wrong", **kwargs).data["data"], "Invalid username or password")
+        self.assertIn("Too many", self.login("test123", **kwargs).data["data"])
+
+    def test_limit(self):
+        self.assertLimited()
+        self.assertFalse(auth.get_user(self.client).is_authenticated)
+        # other addresses are not affected
+        self.assertSuccess(self.login("test123", HTTP_X_REAL_IP="192.0.2.1"))
+
+    def test_logged_in_as_somebody_else(self):
+        self.create_user("attacker", "test123")
+        self.assertLimited()
+        self.assertEqual(auth.get_user(self.client).username, "attacker")
+
+    def test_with_appkey(self):
+        attacker = self.create_user("attacker", "test123", login=False)
+        attacker.open_api = True
+        attacker.open_api_appkey = "key"
+        attacker.save()
+        self.assertLimited(HTTP_APPKEY="key")
+
+    def test_success_of_another_account_does_not_reset_the_limit(self):
+        self.create_user("attacker", "test123", login=False)
+        for _ in range(10):
+            self.login("wrong")
+            self.assertSuccess(self.login("test123", username="attacker"))
+        self.assertIn("Too many", self.login("test123").data["data"])
+
+    def test_wrong_username(self):
+        username = "nobody-" + rand_str(8)
+        self.assertLimited(username=username)
+        self.assertSuccess(self.login("test123"))
+
+    def test_success_resets_the_limit(self):
+        for _ in range(3):
+            for _ in range(9):
+                self.login("wrong")
+            self.assertSuccess(self.login("test123"))
+            self.client.logout()
+
+    def test_tfa_code(self):
+        token = rand_str()
+        self.user.two_factor_auth = True
+        self.user.tfa_token = token
+        self.user.save()
+        # the front end asks for the code after this, it is no failure
+        for _ in range(20):
+            self.assertEqual(self.login("test123").data["data"], "tfa_required")
+        for _ in range(10):
+            self.assertEqual(self.login("test123", tfa_code="qqqqqq").data["data"], "Invalid two factor verification code")
+        code = "%06d" % OtpAuth(token).totp()
+        self.assertIn("Too many", self.login("test123", tfa_code=code).data["data"])
+
+    def test_limit_ends(self):
+        self.login("wrong")
+        self.assertIn(cache.ttl(f"login_failures:127.0.0.1:{self.user.id}"), range(1, 601))
+
+    def test_addresses(self):
+        # a client can choose the first items of X-Forwarded-For and all addresses of its own network
+        for name in ("{}, 192.0.2.7", "2001:db8::{}"):
+            with self.subTest(name=name):
+                for i in range(10):
+                    self.login("wrong", HTTP_X_REAL_IP=name.format(i))
+                self.assertIn("Too many", self.login("test123", HTTP_X_REAL_IP=name.format("a")).data["data"])
+
+
+class AvatarUploadAPITest(APITestCase):
+    def upload(self, name, content):
+        with tempfile.TemporaryDirectory() as tmp, self.settings(AVATAR_UPLOAD_DIR=tmp):
+            resp = self.client.post(self.reverse("avatar_upload_api"), format="multipart",
+                                    data={"image": SimpleUploadedFile(name, content)})
+            return resp.data, os.listdir(tmp)
+
+    def test_content(self):
+        user = self.create_user("test", "test123")
+        self.assertEqual(self.upload("a.png", b"<html><script>alert(1)</script>"),
+                         ({"error": "error", "data": "Invalid file content"}, []))
+        self.assertEqual(self.upload("a.svg", b"<svg/>")[1], [])
+        content = BytesIO()
+        Image.new("RGB", (4, 4)).save(content, "PNG")
+        data, files = self.upload("a.jpg", content.getvalue())
+        self.assertIsNone(data["error"])
+        self.assertEqual(len(files), 1)
+        self.assertTrue(files[0].endswith(".png"))
+        user.userprofile.refresh_from_db()
+        self.assertTrue(user.userprofile.avatar.endswith(files[0]))

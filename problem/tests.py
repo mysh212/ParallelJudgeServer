@@ -1,12 +1,23 @@
 import copy
+import glob
 import hashlib
+import io
+import json
 import os
 import shutil
+import tempfile
 from datetime import timedelta
-from zipfile import ZipFile
+from unittest import mock
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TransactionTestCase
+from django.utils import timezone
 
+from account.models import User
 from utils.api.tests import APITestCase
 
 from .models import ProblemTag, ProblemIOMode
@@ -19,7 +30,7 @@ from .utils import parse_problem_template
 
 DEFAULT_PROBLEM_DATA = {"_id": "A-110", "title": "test", "description": "<p>test</p>", "input_description": "test",
                         "output_description": "test", "time_limit": 1000, "memory_limit": 256, "difficulty": "Low",
-                        "visible": True, "tags": ["test"], "languages": ["C", "C++", "Java", "Python2"], "template": {},
+                        "visible": True, "tags": ["test"], "languages": ["C", "C++", "Java", "Python3"], "template": {},
                         "samples": [{"input": "test", "output": "test"}], "spj": False, "spj_language": "C",
                         "spj_code": "", "spj_compile_ok": True, "test_case_id": "499b26290cc7994e0b497212e842ea85",
                         "test_case_score": [{"output_name": "1.out", "input_name": "1.in", "output_size": 0,
@@ -109,6 +120,8 @@ class TestCaseUploadAPITest(APITestCase):
             self.assertSuccess(resp)
             data = resp.data["data"]
             self.assertEqual(data["spj"], True)
+            # 2.out does not exist
+            self.assertEqual([item.get("output_name") for item in data["info"]], ["1.out", None])
             test_case_dir = os.path.join(settings.TEST_CASE_DIR, data["id"])
             self.assertTrue(os.path.exists(test_case_dir))
             for item in data["info"]:
@@ -130,6 +143,52 @@ class TestCaseUploadAPITest(APITestCase):
                 with open(os.path.join(test_case_dir, name), "r", encoding="utf-8") as f:
                     self.assertEqual(f.read(), name + "\n" + name + "\n" + "end")
 
+    def upload(self, content, url=None, **data):
+        before = set(glob.glob("/tmp/*.zip")) | set(os.listdir(settings.TEST_CASE_DIR))
+        resp = self.client.post(url or self.url, format="multipart", data={"file": SimpleUploadedFile("a.zip", content), **data})
+        self.assertFailed(resp)
+        self.assertEqual(set(glob.glob("/tmp/*.zip")) | set(os.listdir(settings.TEST_CASE_DIR)), before)
+        return resp.data["data"]
+
+    def make_zip(self, **files):
+        file = io.BytesIO()
+        with ZipFile(file, "w", ZIP_DEFLATED) as f:
+            for name, content in files.items():
+                f.writestr(name, content)
+        return file.getvalue()
+
+    def test_broken_zip(self):
+        content = b"0123456789" * 10
+        file = self.make_zip(**{"1.in": content, "1.out": b"1"})
+        # the checksum is wrong
+        broken = bytearray(file)
+        broken[40] ^= 255
+        for item in (b"no zip", bytes(broken)):
+            self.assertEqual(self.upload(item, spj="false"), "Bad zip file")
+        self.assertEqual(self.upload(b"no zip", self.reverse("import_problem_api")), "Bad zip file")
+
+    def test_zip_bomb(self):
+        file = self.make_zip(**{"1.in": b"0" * 5000, "1.out": b"1"})
+        self.assertLess(len(file), 1000)
+        for name in ("MAX_FILE_SIZE", "MAX_TOTAL_SIZE"):
+            with mock.patch(f"problem.views.admin.{name}", 5000 - (name == "MAX_FILE_SIZE")):
+                self.assertEqual(self.upload(file, spj="false"), "The files in the zip file are too large")
+
+    def test_download(self):
+        file = self.make_zip(**{"1.in": b"1\r\n", "1.out": b"2"})
+        with tempfile.TemporaryDirectory() as tmp, self.settings(TEST_CASE_DIR=tmp):
+            resp = self.client.post(self.url, {"spj": "false", "file": SimpleUploadedFile("a.zip", file)}, format="multipart")
+            test_case_id = resp.data["data"]["id"]
+            data = dict(copy.deepcopy(DEFAULT_PROBLEM_DATA), test_case_id=test_case_id)
+            problem = self.client.post(self.reverse("problem_admin_api"), data).data["data"]
+            resp = self.client.get(self.url, {"problem_id": problem["id"]})
+            content = b"".join(resp.streaming_content)
+            self.assertEqual(int(resp["Content-Length"]), len(content))
+            with ZipFile(io.BytesIO(content)) as f:
+                self.assertEqual(f.read("1.in"), b"1\n")
+                self.assertEqual(f.namelist(), ["1.in", "1.out", "info"])
+            self.assertEqual(sorted(os.listdir(os.path.join(tmp, test_case_id))), ["1.in", "1.out", "info"])
+
 
 class ProblemAdminAPITest(APITestCase):
     def setUp(self):
@@ -147,6 +206,29 @@ class ProblemAdminAPITest(APITestCase):
 
         resp = self.client.post(self.url, data=self.data)
         self.assertFailed(resp, "Display ID already exists")
+
+    def test_same_display_id_at_the_same_time(self):
+        other = self.client.post(self.url, data=dict(self.data, _id="other", tags=["old"])).data["data"]
+
+        def create(*args):
+            # another request that finishes after the check of the display ID
+            Problem.objects.filter(id=other["id"]).update(_id=self.data["_id"])
+
+        with mock.patch("problem.views.admin.ProblemBase.common_checks", side_effect=create):
+            self.assertFailed(self.client.post(self.url, data=self.data), "Display ID already exists")
+        self.assertEqual(Problem.objects.count(), 1)
+
+    def test_checker(self):
+        resp = self.test_create_problem()
+        self.assertEqual(resp.data["data"]["checker"], "default")
+
+        data = dict(self.data, _id="A-111", checker="wcmp")
+        resp = self.client.post(self.url, data=data)
+        self.assertSuccess(resp)
+        self.assertEqual(resp.data["data"]["checker"], "wcmp")
+
+        resp = self.client.post(self.url, data=dict(data, _id="A-112", checker="unknown"))
+        self.assertDictEqual(resp.data, {"error": "invalid-checker", "data": resp.data["data"]})
 
     def test_spj(self):
         data = copy.deepcopy(self.data)
@@ -175,6 +257,29 @@ class ProblemAdminAPITest(APITestCase):
         data["id"] = problem_id
         resp = self.client.put(self.url, data=data)
         self.assertSuccess(resp)
+
+    def test_edit_does_not_overwrite_statistics(self):
+        problem_id = self.test_create_problem().data["data"]["id"]
+
+        def judged(*args):
+            Problem.objects.filter(id=problem_id).update(submission_number=5)
+
+        with mock.patch("problem.views.admin.ProblemBase.common_checks", side_effect=judged):
+            self.assertSuccess(self.client.put(self.url, data=dict(self.data, id=problem_id, title="new")))
+        problem = Problem.objects.get(id=problem_id)
+        self.assertEqual((problem.submission_number, problem.title), (5, "new"))
+
+    def test_duplicate_tags(self):
+        # two problems with the same new tag were created at the same time
+        for _ in range(2):
+            ProblemTag.objects.create(name="test")
+        self.test_create_problem()
+        self.test_edit_problem_with_tag()
+
+    def test_edit_problem_with_tag(self):
+        problem = Problem.objects.first() or Problem.objects.get(id=self.test_create_problem().data["data"]["id"])
+        self.assertSuccess(self.client.put(self.url, data=dict(self.data, id=problem.id, tags=["test", "b"])))
+        self.assertEqual(set(problem.tags.values_list("name", flat=True)), {"test", "b"})
 
 
 class ProblemAPITest(ProblemCreateTestBase):
@@ -282,6 +387,176 @@ class AddProblemFromPublicProblemAPITest(ProblemCreateTestBase):
         self.assertTrue(Problem.objects.all().exists())
         self.assertTrue(Problem.objects.filter(contest_id=self.contest["id"]).exists())
 
+    def test_other_rule_type(self):
+        Contest.objects.filter(id=self.contest["id"]).update(rule_type="OI")
+        self.assertFailed(self.client.post(self.url, data=self.data), "Invalid rule type")
+
+    def test_only_with_own_problem_and_contest(self):
+        self.create_admin("other", "test123")
+        self.assertFailed(self.client.post(self.url, data=self.data), "Contest does not exist")
+        contest_data = copy.deepcopy(DEFAULT_CONTEST_DATA)
+        contest = self.client.post(self.reverse("contest_admin_api"), data=contest_data).data["data"]
+        data = dict(self.data, contest_id=contest["id"])
+        self.assertFailed(self.client.post(self.url, data=data), "Problem does not exist")
+        self.assertEqual(Problem.objects.count(), 1)
+
+    def test_only_publish_own_problem(self):
+        self.client.post(self.url, data=self.data)
+        problem = Problem.objects.get(contest_id=self.contest["id"])
+        Problem.objects.filter(id=problem.id).update(is_public=False)
+        self.create_admin("other", "test123")
+        resp = self.client.post(self.reverse("make_public_api"), data={"id": problem.id, "display_id": "9"})
+        self.assertFailed(resp, "Contest does not exist")
+
+
+class ImportPermissionTest(APITestCase):
+    def test_problem_permission_is_required(self):
+        self.create_user("admin", "admin", admin_type="Admin")
+        for name in ("import_problem_api", "fps_problem_api"):
+            resp = self.client.post(self.reverse(name), data={"file": SimpleUploadedFile("a", b"a")}, format="multipart")
+            self.assertEqual(resp.data["error"], "permission-denied")
+
+
+class ExportAndImportTest(APITestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        settings_context = self.settings(TEST_CASE_DIR=tmp.name)
+        settings_context.enable()
+        self.addCleanup(settings_context.disable)
+        os.mkdir(os.path.join(tmp.name, "a"))
+        for name, content in (("1.in", "1"), ("1.out", "2"), ("info", json.dumps(
+                {"spj": False, "test_cases": {"1": {"input_name": "1.in", "output_name": "1.out"}}}))):
+            with open(os.path.join(tmp.name, "a", name), "w") as f:
+                f.write(content)
+        self.create_super_admin()
+        self.template = "//PREPEND BEGIN\n//PREPEND END\n\n//TEMPLATE BEGIN\n  x = 1\n//TEMPLATE END\n\n" \
+                        "//APPEND BEGIN\n  print(x)\n//APPEND END"
+        data = dict(copy.deepcopy(DEFAULT_PROBLEM_DATA), test_case_id="a", template={"Python3": self.template}, title="t" * 200,
+                    io_mode={"io_mode": ProblemIOMode.file, "input": "a.in", "output": "a.out"})
+        self.problem = self.client.post(self.reverse("problem_admin_api"), data=data).data["data"]
+
+    def export(self):
+        with mock.patch("problem.views.admin.delete_files.send_with_options") as delete:
+            resp = self.client.get(self.reverse("export_problem_api"), {"problem_id": self.problem["id"]})
+        self.addCleanup(os.remove, delete.call_args[1]["args"][0])
+        return b"".join(resp.streaming_content)
+
+    def import_file(self, content):
+        before = set(glob.glob("/tmp/*.zip"))
+        resp = self.client.post(self.reverse("import_problem_api"), {"file": SimpleUploadedFile("a.zip", content)},
+                                format="multipart")
+        self.assertEqual(set(glob.glob("/tmp/*.zip")), before)
+        return resp
+
+    def test_round_trip(self):
+        self.assertSuccess(self.import_file(self.export()))
+        problem = Problem.objects.exclude(id=self.problem["id"]).get()
+        self.assertEqual(problem.io_mode, self.problem["io_mode"])
+        self.assertEqual(problem.title, self.problem["title"])
+        self.assertEqual(problem._id, self.problem["_id"] + "-2")
+        template = parse_problem_template(problem.template["Python3"])
+        self.assertEqual({k: v.rstrip("\n") for k, v in template.items()},
+                         {"prepend": "", "template": "  x = 1", "append": "  print(x)"})
+
+    def test_error_in_second_problem(self):
+        def change(info):
+            info["title"] = ""
+
+        def old_version(info):
+            del info["io_mode"]
+
+        for function, count in ((change, 1), (old_version, 3)):
+            file = io.BytesIO()
+            with ZipFile(io.BytesIO(self.export())) as old, ZipFile(file, "w") as new:
+                for i in (1, 2):
+                    info = json.loads(old.read("1/problem.json"))
+                    if i == 2:
+                        function(info)
+                    new.writestr(f"{i}/problem.json", json.dumps(info))
+                    for name in ("1.in", "1.out"):
+                        new.writestr(f"{i}/testcase/{name}", old.read(f"1/testcase/{name}"))
+            self.assertEqual(self.import_file(file.getvalue()).data["error"] is None, function == old_version)
+            # nothing of a file with an error is imported
+            self.assertEqual(Problem.objects.count(), count)
+        self.assertEqual(Problem.objects.order_by("-id").first().io_mode["io_mode"], ProblemIOMode.standard)
+
+    def test_failed_export_leaves_no_file(self):
+        before = set(glob.glob("/tmp/*.zip"))
+        Problem.objects.update(test_case_id="b")
+        self.assertFailed(self.client.get(self.reverse("export_problem_api"), {"problem_id": self.problem["id"]}))
+        self.assertEqual(set(glob.glob("/tmp/*.zip")), before)
+
+
+class FPSImportTest(APITestCase):
+    def import_items(self, *items):
+        xml = '<?xml version="1.0" encoding="UTF-8"?><fps version="1.2">%s</fps>' % "".join(
+            "<item><title>t</title><description>d</description><input>i</input><output>o</output>"
+            "<sample_input>1</sample_input><sample_output>1</sample_output><source>s</source>%s</item>" % item for item in items)
+        with tempfile.TemporaryDirectory() as tmp, self.settings(TEST_CASE_DIR=tmp, UPLOAD_DIR=tmp):
+            resp = self.client.post(self.reverse("fps_problem_api"), {"file": SimpleUploadedFile("a.xml", xml.encode())},
+                                    format="multipart")
+            files = {}
+            for path in glob.glob(f"{tmp}/*/*"):
+                with open(path) as f:
+                    files[os.path.basename(path)] = f.read()
+        return resp, files
+
+    limits = '<time_limit unit="s">1</time_limit><memory_limit unit="mb">128</memory_limit>'
+
+    def test_problem_without_input(self):
+        self.create_super_admin()
+        resp, files = self.import_items(self.limits + "<test_input></test_input><test_output>\u4f60\u597d\n</test_output><hint>h</hint>")
+        self.assertSuccess(resp)
+        self.assertEqual((files["1.in"], files["1.out"]), ("", "\u4f60\u597d\n"))
+        info = json.loads(files["info"])["test_cases"]["0"]
+        self.assertEqual((info["input_size"], info["output_size"]), (0, 7))
+        self.assertEqual(info["stripped_output_md5"], hashlib.md5("\u4f60\u597d".encode()).hexdigest())
+
+    def test_limits(self):
+        self.create_super_admin()
+        for seconds, kilobytes, expected in (("1.000", 65536, (1000, 64)), ("0.5", 1, (500, 1))):
+            resp, _ = self.import_items(f'<time_limit unit="s">{seconds}</time_limit><memory_limit unit="kb">{kilobytes}</memory_limit>'
+                                        "<hint>h</hint>")
+            self.assertSuccess(resp)
+            problem = Problem.objects.order_by("-id").first()
+            self.assertEqual((problem.time_limit, problem.memory_limit), expected)
+
+    def test_spj(self):
+        self.create_super_admin()
+        spj = self.limits + '<spj language="C++">code</spj><hint>h</hint><test_input>1</test_input>'
+        resp, files = self.import_items(spj + "<test_output>2</test_output>", spj + "<test_output></test_output>")
+        self.assertSuccess(resp)
+        # the editor and the export need a name
+        self.assertEqual([item.test_case_score[0]["output_name"] for item in Problem.objects.order_by("id")], ["1.out", "-"])
+
+    def test_image_in_hint(self):
+        self.create_super_admin()
+        resp, _ = self.import_items(self.limits + "<img><src>http://a.test/a.png</src><base64>YQ==</base64></img>"
+                                    '<hint>&lt;img src="http://a.test/a.png"&gt;</hint>')
+        self.assertSuccess(resp)
+        self.assertIn(settings.UPLOAD_PREFIX, Problem.objects.get().hint)
+
+    def test_errors(self):
+        self.create_super_admin()
+        for item in ('<time_limit unit="h">1</time_limit>', "<", "<time_limit/>", self.limits.replace("128", "99999999")):
+            resp, _ = self.import_items(self.limits + "<hint>h</hint>", item)
+            self.assertIn("Parse FPS file error", resp.data["data"])
+            self.assertEqual(Problem.objects.count(), 0)
+
+    def test_files_are_not_readable_by_others(self):
+        self.create_super_admin()
+        xml = """<?xml version="1.0" encoding="UTF-8"?><fps version="1.2"><item><title>t</title>
+            <time_limit unit="s">1</time_limit><memory_limit unit="mb">128</memory_limit><description>d</description>
+            <input>i</input><output>o</output><sample_input>1</sample_input><sample_output>1</sample_output>
+            <test_input>1</test_input><test_output>secret</test_output><hint>h</hint><source>s</source></item></fps>"""
+        with tempfile.TemporaryDirectory() as tmp, self.settings(TEST_CASE_DIR=tmp):
+            file = SimpleUploadedFile("fps.xml", xml.encode())
+            self.assertSuccess(self.client.post(self.reverse("fps_problem_api"), data={"file": file}, format="multipart"))
+            modes = {name: os.stat(os.path.join(root, name)).st_mode & 0o777
+                     for root, dirs, files in os.walk(tmp) for name in dirs + files}
+        self.assertEqual(sorted(modes.values()), [0o640, 0o640, 0o640, 0o710])
+
 
 class ParseProblemTemplateTest(APITestCase):
     def test_parse(self):
@@ -322,3 +597,26 @@ ddd
         self.assertEqual(ret["prepend"], "aaa\n")
         self.assertEqual(ret["template"], "")
         self.assertEqual(ret["append"], "ccc\n")
+
+
+class DisplayIDMigrationTest(TransactionTestCase):
+    def migrate(self, name):
+        executor = MigrationExecutor(connection)
+        executor.migrate([("problem", name)])
+        return executor.loader.project_state([("problem", name)]).apps
+
+    def test_duplicates_are_renamed(self):
+        self.addCleanup(self.migrate, "0017_unique_public_display_id")
+        apps = self.migrate("0016_json_field")
+        user = User.objects.create(username="u")
+        contest = Contest.objects.create(
+            title="c", description="d", real_time_rank=True, rule_type="ACM", created_by=user,
+            start_time=timezone.now(), end_time=timezone.now())
+        old = apps.get_model("problem", "Problem")
+        for display_id, item in (("A", None), ("A", None), ("A-2", None), ("A", None), ("A", contest.id)):
+            old.objects.create(_id=display_id, contest_id=item, title="t", description="d", input_description="i",
+                               output_description="o", samples=[], test_case_id="a", test_case_score=[], languages=[],
+                               template={}, created_by_id=user.id, time_limit=1, memory_limit=1, rule_type="ACM")
+        with mock.patch("builtins.print"):
+            new = self.migrate("0017_unique_public_display_id").get_model("problem", "Problem")
+        self.assertEqual(list(new.objects.order_by("id").values_list("_id", flat=True)), ["A", "A-3", "A-2", "A-4", "A"])
