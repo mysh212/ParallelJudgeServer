@@ -82,10 +82,7 @@
             title: this.$i18n.t('m.Time'),
             align: 'center',
             render: (h, params) => {
-              const timeCost = this.submission.language === 'pcpp'
-                ? (params.row.real_time !== undefined ? params.row.real_time : params.row.cpu_time)
-                : params.row.cpu_time
-              return h('span', utils.submissionTimeFormat(timeCost))
+              return h('span', utils.submissionTimeFormat(params.row.cpu_time))
             }
           }
         ],
