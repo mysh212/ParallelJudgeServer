@@ -92,6 +92,12 @@
     margin-bottom: 10px;
     text-align: center;
     font-size: small;
+	filter: blur(20px);
+	transition: 1s all;
+  }
+
+  .footer:hover {
+	filter: none;
   }
 
   .fadeInUp-enter-active {
