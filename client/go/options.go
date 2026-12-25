@@ -4,6 +4,7 @@ import (
 	"time"
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 )
 
 type options struct {
@@ -16,10 +17,17 @@ type options struct {
 	Timeout time.Duration
 }
 
+// DefaultOptions 的 Token 来自环境变量 TOKEN
 var DefaultOptions = &options{
 	EndpointURL: "http://127.0.0.1:12358",
-	Token:       "YOUR_TOKEN_HERE",
+	Token:       os.Getenv("TOKEN"),
+	sha256Token: hashToken(os.Getenv("TOKEN")),
 	Timeout:     10 * time.Second,
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 type Option func(*options)
@@ -33,8 +41,7 @@ func WithEndpointURL(u string) Option {
 func WithToken(token string) Option {
 	return func(o *options) {
 		o.Token = token
-		sha256Token := sha256.Sum256([]byte(token))
-		o.sha256Token = hex.EncodeToString(sha256Token[:])
+		o.sha256Token = hashToken(token)
 	}
 }
 

@@ -6,9 +6,10 @@ before_install:
     - sudo mkdir -p /data/log
     - pip install requests
 script:
-    - docker pull qduoj/judge-server
+    - export TOKEN=$(openssl rand -hex 32)
     - cp docker-compose.example.yml docker-compose.yml
-    - docker-compose up -d
+    - docker-compose up -d --build
     - docker ps -a
-    - sleep 5
+    - timeout 120 sh -c 'until curl -s -o /dev/null http://127.0.0.1:12358/; do sleep 1; done'
+    - python -m unittest tests/test_checker.py tests/test_judge_client.py
     - python tests/tests.py

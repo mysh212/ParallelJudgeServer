@@ -71,4 +71,5 @@ rsyncd.passwd
 node_modules/
 
 token.txt
+.env
 run/

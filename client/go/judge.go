@@ -1,7 +1,6 @@
 package judge
 
 import (
-	"time"
 	"bytes"
 	"encoding/json"
 )
@@ -19,13 +18,13 @@ type JudgeRequest struct {
 	Output           bool           `json:"output"`
 }
 
-// 这个方法为了模仿 php 和 python client 不推荐使用
-func (c *Client) Judge(src string, languageConfig *LangConfig, maxCpuTime time.Duration, maxMemory int64, testCaseId,
+// 这个方法为了模仿 php 和 python client 不推荐使用。 maxCpuTime 的单位是毫秒
+func (c *Client) Judge(src string, languageConfig *LangConfig, maxCpuTime int64, maxMemory int64, testCaseId,
 spjVersion string, spjConfig *SPJConfig, spjCompileConfig *CompileConfig, spjSrc string, output bool) (resp *Resp, err error) {
 	return c.JudgeWithRequest(&JudgeRequest{
 		Src:              src,
 		LanguageConfig:   languageConfig,
-		MaxCpuTime:       int64(maxCpuTime),
+		MaxCpuTime:       maxCpuTime,
 		MaxMemory:        maxMemory,
 		TestCaseId:       testCaseId,
 		SPJVersion:       spjVersion,

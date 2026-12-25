@@ -2,7 +2,11 @@
 
 require('JudgeClient.php');
 
-$token = 'YOUR_TOKEN_HERE';
+$token = getenv('TOKEN');
+if (!$token) {
+    fwrite(STDERR, "set the environment variable TOKEN to the token of the judge server\n");
+    exit(1);
+}
 
 $cSrc = <<<'CODE'
 #include <stdio.h>
@@ -47,12 +51,6 @@ public class Main{
 }
 CODE;
 
-$py2src = <<<'CODE'
-s = raw_input()
-s1 = s.split(" ")
-print int(s1[0]) + int(s1[1])
-CODE;
-
 $py3src = <<<'CODE'
 s = input()
 s1 = s.split(" ")
@@ -85,10 +83,10 @@ echo "\n\ncpp_judge:\n";
 print_r($judgeClient->judge($cppSrc, 'cpp', 'normal'));
 
 echo "\n\njava_judge:\n";
-print_r($judgeClient->judge($javaSrc, 'java', 'normal'));
-
-echo "\n\npy2_judge:\n";
-print_r($judgeClient->judge($py2src, 'py2', 'normal'));
+print_r($judgeClient->judge($javaSrc, 'java', 'normal', [
+    // the default is the limit of the compiler, which is unlimited for Java
+    'max_memory' => 256 * 1024 * 1024
+]));
 
 echo "\n\npy3_judge:\n";
 print_r($judgeClient->judge($py3src, 'py3', 'normal'));

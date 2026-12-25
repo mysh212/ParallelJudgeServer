@@ -64,9 +64,9 @@ var CPPLangConfig = &LangConfig{
 	CompileConfig: CompileConfig{
 		SrcName:        "main.cpp",
 		ExeName:        "main",
-		MaxCpuTime:     3000,
-		MaxRealTime:    5000,
-		MaxMemory:      128 * 1024 * 1024,
+		MaxCpuTime:     10000,
+		MaxRealTime:    20000,
+		MaxMemory:      1024 * 1024 * 1024,
 		CompileCommand: "/usr/bin/g++ -DONLINE_JUDGE -O2 -w -fmax-errors=3 -std=c++11 {src_path} -lm -o {exe_path}",
 	},
 	RunConfig: RunConfig{
@@ -86,40 +86,24 @@ var JavaLangConfig = &LangConfig{
 		CompileCommand: "/usr/bin/javac {src_path} -d {exe_dir} -encoding UTF8",
 	},
 	RunConfig: RunConfig{
-		Command:              "/usr/bin/java -cp {exe_dir} -XX:MaxRAM={max_memory}k -Djava.security.manager -Dfile.encoding=UTF-8 -Djava.security.policy==/etc/java_policy -Djava.awt.headless=true Main",
-		SeccompRule:          "",
+		Command:              "/usr/bin/java -cp {exe_dir} -XX:MaxRAM={max_memory}k -Dfile.encoding=UTF-8 -Djava.awt.headless=true Main",
+		SeccompRule:          "java",
 		Env:                  DefaultEnv,
 		MemoryLimitCheckOnly: 1,
-	},
-}
-
-var PY2LangConfig = &LangConfig{
-	CompileConfig: CompileConfig{
-		SrcName:        "solution.py",
-		ExeName:        "solution.pyc",
-		MaxCpuTime:     3000,
-		MaxRealTime:    5000,
-		MaxMemory:      128 * 1024 * 1024,
-		CompileCommand: "/usr/bin/python -m py_compile {src_path}",
-	},
-	RunConfig: RunConfig{
-		Command:     "/usr/bin/python {exe_path}",
-		SeccompRule: "general",
-		Env:         DefaultEnv,
 	},
 }
 
 var PY3LangConfig = &LangConfig{
 	CompileConfig: CompileConfig{
 		SrcName:        "solution.py",
-		ExeName:        "__pycache__/solution.cpython-35.pyc",
+		ExeName:        "solution.py",
 		MaxCpuTime:     3000,
 		MaxRealTime:    5000,
 		MaxMemory:      128 * 1024 * 1024,
 		CompileCommand: "/usr/bin/python3 -m py_compile {src_path}",
 	},
 	RunConfig: RunConfig{
-		Command:     "/usr/bin/python3 {exe_path}",
+		Command:     "/usr/bin/python3 -BS {exe_path}",
 		SeccompRule: "general",
 		Env:         append(DefaultEnv, "PYTHONIOENCODING=UTF-8"),
 	},

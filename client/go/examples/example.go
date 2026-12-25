@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/QingdaoU/JudgeServer/client/go"
 	"fmt"
+	"os"
 )
 
 var (
@@ -45,11 +46,6 @@ public class Main{
 	}
 }
 `
-	py2Src = `
-s = raw_input()
-s1 = s.split(" ")
-print int(s1[0]) + int(s1[1])
-`
 	py3Src = `
 s = input()
 s1 = s.split(" ")
@@ -63,16 +59,16 @@ func main() {
 	// 1.
 	//client := judge.NewClient(
 	//	judge.WithEndpointURL("http://127.0.0.1:12358"),
-	//	judge.WithToken("YOUR_TOKEN_HERE"),
+	//	judge.WithToken(os.Getenv("TOKEN")),
 	//	judge.WithTimeout(0),
 	//)
 
 	// 2.
-	// client := judge.New("http://127.0.0.1:12358", "YOUR_TOKEN_HERE", 0)
+	// client := judge.New("http://127.0.0.1:12358", os.Getenv("TOKEN"), 0)
 
 	// 3.
 	client := judge.NewClient(judge.WithTimeout(0))
-	client.SetOptions(judge.WithEndpointURL("http://127.0.0.1:12358"), judge.WithToken("YOUR_TOKEN_HERE"))
+	client.SetOptions(judge.WithEndpointURL("http://127.0.0.1:12358"), judge.WithToken(os.Getenv("TOKEN")))
 
 	fmt.Println("ping:")
 	resp, err := client.Ping()
@@ -120,17 +116,6 @@ func main() {
 		SPJConfig:        judge.CLangSPJConfig,
 		SPJCompileConfig: judge.CLangSPJCompile,
 		SPJSrc:           cSPJSrc,
-	})
-	printSliceData(resp.SliceData())
-	fmt.Println()
-
-	fmt.Println("py2_judge")
-	resp, _ = client.JudgeWithRequest(&judge.JudgeRequest{
-		Src:            py2Src,
-		LanguageConfig: judge.PY2LangConfig,
-		MaxCpuTime:     1000,
-		MaxMemory:      128 * 1024 * 1024,
-		TestCaseId:     "normal",
 	})
 	printSliceData(resp.SliceData())
 	fmt.Println()
