@@ -130,3 +130,12 @@ js_lang_config = {
         "memory_limit_check_only": 1
     }
 }
+
+plain_text_lang_config = {
+    "run": {
+        "exe_name": "main.txt",
+        "command": "/bin/cat {exe_path}",
+        "seccomp_rule": "general",
+        "env": default_env
+    }
+}
