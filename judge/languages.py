@@ -223,6 +223,16 @@ console.log(add(1, 2))
     }
 }
 
+_plain_text_lang_config = {
+    "template": """""",
+    "run": {
+        "exe_name": "main.txt",
+        "command": "/bin/cat {exe_path}",
+        "seccomp_rule": {ProblemIOMode.standard: "general", ProblemIOMode.file: "general_file_io"},
+        "env": default_env
+    }
+}
+
 _pcpp_lang_config = {
     "template": """//PREPEND BEGIN
 #include <omp.h>
@@ -272,4 +282,5 @@ languages = [
     {"config": _py3_lang_config, "name": "Python3", "description": "Python 3.13", "content_type": "text/x-python"},
     {"config": _go_lang_config, "name": "Golang", "description": "Golang 1.24", "content_type": "text/x-go"},
     {"config": _node_lang_config, "name": "JavaScript", "description": "Node.js 20", "content_type": "text/javascript"},
+    {"config": _plain_text_lang_config, "name": "Plain Text", "description": "Plain Text", "content_type": "text/plain"},
 ]
