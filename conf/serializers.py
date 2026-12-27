@@ -61,6 +61,7 @@ class OIDCConfigSerializer(serializers.Serializer):
     userinfo_endpoint = serializers.CharField(max_length=512, required=False, allow_blank=True, default="")
     jwks_uri = serializers.CharField(max_length=512, required=False, allow_blank=True, default="")
     scope = serializers.CharField(max_length=512, required=False, allow_blank=True, default="openid profile email")
+    subject_claim = serializers.CharField(max_length=64, required=False, allow_blank=True, default="sub")
     username_claim = serializers.CharField(max_length=64, required=False, allow_blank=True, default="preferred_username")
     email_claim = serializers.CharField(max_length=64, required=False, allow_blank=True, default="email")
     unknown_user_action = serializers.ChoiceField(choices=("reject", "auto_create"), default="reject")

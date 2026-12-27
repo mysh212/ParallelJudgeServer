@@ -219,6 +219,7 @@ class OIDCConfigAPITest(APITestCase):
             "userinfo_endpoint": "https://sso.test/userinfo",
             "jwks_uri": "",
             "scope": "openid profile email",
+            "subject_claim": "sub",
             "username_claim": "preferred_username",
             "email_claim": "email",
             "unknown_user_action": "auto_create",
@@ -249,6 +250,10 @@ class OIDCConfigAPITest(APITestCase):
 
     def test_insecure_endpoint_rejected(self):
         data = dict(self.config, token_endpoint="http://sso.test/token")
+        self.assertFailed(self.client.post(self.url, data=data))
+
+    def test_enabled_requires_client_credentials(self):
+        data = dict(self.config, client_id="", client_secret="")
         self.assertFailed(self.client.post(self.url, data=data))
 
     @mock.patch("account.oidc.requests.get")

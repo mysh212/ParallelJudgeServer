@@ -34,6 +34,8 @@ class User(AbstractBaseUser):
     reset_password_token_expire_time = models.DateTimeField(null=True)
     # SSO auth token
     auth_token = models.TextField(null=True)
+    # Bound OIDC/OAuth2 subject for single sign-on
+    oidc_sub = models.TextField(null=True, db_index=True)
     two_factor_auth = models.BooleanField(default=False)
     tfa_token = models.TextField(null=True)
     session_keys = JSONField(default=list)

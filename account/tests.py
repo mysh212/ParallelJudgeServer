@@ -873,6 +873,7 @@ class OIDCLoginTest(APITestCase):
             "authorization_endpoint": "https://sso.test/authorize",
             "token_endpoint": "https://sso.test/token",
             "userinfo_endpoint": "https://sso.test/userinfo",
+            "subject_claim": "sub",
             "username_claim": "preferred_username",
             "email_claim": "email",
             "unknown_user_action": "reject",
@@ -929,15 +930,46 @@ class OIDCLoginTest(APITestCase):
             resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
         self.assertIn("oidc_error=Invalid+OIDC+state", resp["Location"])
 
-    def test_login_existing_user(self):
+    def test_login_bound_user(self):
         user = self.create_user("alice", "password", login=False)
+        user.oidc_sub = "s1"
+        user.save()
         self.start_login()
         state = self.client.session["oidc_auth"]["state"]
-        post_mock, get_mock = self.mock_idp({"sub": "s1", "preferred_username": "Alice", "email": "alice@test.com"})
+        # The username claim is different: only the bound subject identifies the account
+        post_mock, get_mock = self.mock_idp({"sub": "s1", "preferred_username": "somebody-else"})
         with post_mock, get_mock:
             resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(resp["Location"].endswith("?oidc_login=success"))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.id)
+
+    def test_unverified_username_cannot_take_over_account(self):
+        admin = self.create_super_admin("root", "password", login=False)
+        self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "attacker-sub", "preferred_username": "root",
+                                             "email": "attacker@test.com"})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertIn("oidc_error=", resp["Location"])
+        self.assertNotIn("_auth_user_id", self.client.session)
+        admin.refresh_from_db()
+        self.assertIsNone(admin.oidc_sub)
+
+    def test_verified_email_links_unbound_account(self):
+        user = self.create_user("alice", "password", login=False)
+        user.email = "alice@test.com"
+        user.save()
+        self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "s1", "preferred_username": "somebody-else",
+                                             "email": "alice@test.com", "email_verified": True})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertTrue(resp["Location"].endswith("?oidc_login=success"))
+        user.refresh_from_db()
+        self.assertEqual(user.oidc_sub, "s1")
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.id)
 
     def test_unknown_user_rejected(self):
@@ -961,12 +993,14 @@ class OIDCLoginTest(APITestCase):
         self.assertTrue(resp["Location"].endswith("?oidc_login=success"))
         user = User.objects.get(username="new_user")
         self.assertEqual(user.email, "new@test.com")
+        self.assertEqual(user.oidc_sub, "s1")
         self.assertFalse(user.has_usable_password())
         self.assertTrue(UserProfile.objects.filter(user=user).exists())
 
     def test_disabled_user_rejected(self):
         user = self.create_user("alice", "password", login=False)
         user.is_disabled = True
+        user.oidc_sub = "s1"
         user.save()
         self.start_login()
         state = self.client.session["oidc_auth"]["state"]

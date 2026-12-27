@@ -1,15 +1,19 @@
 import base64
 import hashlib
+import logging
 import re
 import secrets
 import time
 from urllib.parse import urlencode, urlsplit
 
 import requests
+from django.db import IntegrityError, transaction
 
 from options.options import SysOptions
 from utils.cache import cache
 from .models import User, UserProfile
+
+logger = logging.getLogger(__name__)
 
 OIDC_SESSION_KEY = "oidc_auth"
 STATE_TTL = 600
@@ -26,6 +30,7 @@ DEFAULT_CONFIG = {
     "userinfo_endpoint": "",
     "jwks_uri": "",
     "scope": "openid profile email",
+    "subject_claim": "sub",
     "username_claim": "preferred_username",
     "email_claim": "email",
     "unknown_user_action": "reject",
@@ -71,8 +76,9 @@ def discover(issuer):
         resp = requests.get(url, timeout=HTTP_TIMEOUT)
         resp.raise_for_status()
         data = resp.json()
-    except (requests.RequestException, ValueError) as e:
-        raise OIDCError(f"Failed to discover OIDC configuration: {e}")
+    except (requests.RequestException, ValueError):
+        logger.warning("OIDC discovery failed for %s", issuer, exc_info=True)
+        raise OIDCError("Failed to discover OIDC configuration")
     if not isinstance(data, dict):
         raise OIDCError("Invalid OIDC discovery document")
     return data
@@ -81,7 +87,7 @@ def discover(issuer):
 def get_endpoints(config):
     endpoints = {key: (config.get(key) or "") for key in ENDPOINT_KEYS}
     issuer = (config.get("issuer") or "").strip()
-    if issuer and not all(endpoints[key] for key in ENDPOINT_KEYS[:3]):
+    if issuer and not all(endpoints.values()):
         cache_key = "oidc_discovery:" + hashlib.sha256(issuer.encode("utf-8")).hexdigest()
         document = cache.get(cache_key)
         if document is None:
@@ -118,7 +124,9 @@ def build_authorization_url(request, config):
         "nonce": nonce,
         "verifier": verifier,
         "created_at": time.time(),
-        "issuer": (config.get("issuer") or "").strip(),
+        # Keep the claim and policy settings stable for the whole login flow
+        "config": {key: config.get(key, "") for key in
+                   ("issuer", "subject_claim", "username_claim", "email_claim", "unknown_user_action")},
     }
     params = {
         "response_type": "code",
@@ -146,8 +154,9 @@ def exchange_code(config, code, verifier, endpoints):
         }, headers={"Accept": "application/json"}, timeout=HTTP_TIMEOUT)
         resp.raise_for_status()
         token_data = resp.json()
-    except (requests.RequestException, ValueError) as e:
-        raise OIDCError(f"Failed to exchange authorization code: {e}")
+    except (requests.RequestException, ValueError):
+        logger.warning("OIDC token exchange failed", exc_info=True)
+        raise OIDCError("Failed to exchange authorization code")
     if not isinstance(token_data, dict) or not token_data.get("access_token"):
         raise OIDCError("OIDC provider did not return an access token")
     return token_data
@@ -168,8 +177,9 @@ def _verify_id_token(id_token, config, endpoints, nonce, issuer):
         claims = jwt.decode(id_token, signing_key.key, algorithms=["RS256", "ES256"],
                             audience=config["client_id"], issuer=issuer,
                             options={"require": ["exp", "iss", "aud", "sub"]})
-    except Exception as e:
-        raise OIDCError(f"Invalid OIDC ID token: {e}")
+    except Exception:
+        logger.warning("OIDC ID token verification failed", exc_info=True)
+        raise OIDCError("Invalid OIDC ID token")
     if nonce and claims.get("nonce") != nonce:
         raise OIDCError("Invalid OIDC nonce")
     return claims
@@ -186,13 +196,15 @@ def fetch_claims(config, token_data, endpoints, nonce, issuer):
                                          "Accept": "application/json"}, timeout=HTTP_TIMEOUT)
             resp.raise_for_status()
             info = resp.json()
-        except (requests.RequestException, ValueError) as e:
-            raise OIDCError(f"Failed to fetch OIDC user info: {e}")
+        except (requests.RequestException, ValueError):
+            logger.warning("OIDC userinfo request failed", exc_info=True)
+            raise OIDCError("Failed to fetch OIDC user info")
         if not isinstance(info, dict):
             raise OIDCError("Invalid OIDC user info response")
         claims.update(info)
-    if not claims.get("sub") and not claims.get(config["username_claim"]):
-        raise OIDCError("OIDC provider did not return user identity claims")
+    subject = str(claims.get(config["subject_claim"] or "sub") or "")
+    if not subject or len(subject) > 512:
+        raise OIDCError("OIDC provider did not return a valid subject identifier")
     return claims
 
 
@@ -201,50 +213,71 @@ def _sanitize_username(value):
     return username[:32].strip("._-")
 
 
+def _email_verified(claims):
+    value = claims.get("email_verified")
+    return value is True or (isinstance(value, str) and value.lower() == "true")
+
+
 def _find_or_create_user(config, claims):
-    username_claim = config["username_claim"] or "preferred_username"
-    email_claim = config["email_claim"] or "email"
-    claim_username = claims.get(username_claim) or claims.get("sub")
+    subject_claim = config.get("subject_claim") or "sub"
+    username_claim = config.get("username_claim") or "preferred_username"
+    email_claim = config.get("email_claim") or "email"
+    subject = str(claims.get(subject_claim) or "")
+    claim_username = claims.get(username_claim)
     claim_email = claims.get(email_claim)
 
-    user = None
-    if claim_username:
-        user = User.objects.filter(username__iexact=str(claim_username)).first()
-    if user is None and claim_email and claims.get("email_verified"):
-        # Only auto-link an existing account when the provider confirms the email address
-        user = User.objects.filter(email__iexact=str(claim_email)).first()
+    # The IdP subject is the only stable identity. Never authenticate by an unverified username claim,
+    # otherwise a user with a chosen preferred_username could take over an existing OJ account.
+    user = User.objects.filter(oidc_sub=subject).first()
     if user is not None:
         return user
 
-    if config["unknown_user_action"] != "auto_create":
+    if claim_email and _email_verified(claims):
+        # Link an existing account only through a provider-verified email, and only if it is not
+        # already bound to another OIDC identity.
+        candidate = User.objects.filter(email__iexact=str(claim_email), oidc_sub__isnull=True).first()
+        if candidate is not None:
+            candidate.oidc_sub = subject
+            candidate.save(update_fields=["oidc_sub"])
+            return candidate
+
+    if config.get("unknown_user_action") != "auto_create":
         raise OIDCError("Account does not exist; please contact an administrator")
 
-    base_username = _sanitize_username(claim_username)
+    base_username = _sanitize_username(claim_username or subject)
     if not base_username:
         raise OIDCError("OIDC provider did not return a usable username")
-    username = base_username
-    suffix = 1
-    while User.objects.filter(username__iexact=username).exists():
-        suffix += 1
-        tail = f"_{suffix}"
-        username = base_username[:32 - len(tail)] + tail
 
-    email = None
-    if claim_email and "@" in str(claim_email) and not User.objects.filter(email__iexact=str(claim_email)).exists():
-        email = str(claim_email).lower()
-
-    user = User.objects.create(username=username, email=email)
-    user.set_unusable_password()
-    user.save(update_fields=["password"])
-    UserProfile.objects.create(user=user)
-    return user
+    for attempt in range(5):
+        username = base_username
+        suffix = 1
+        while User.objects.filter(username__iexact=username).exists():
+            suffix += 1
+            tail = f"_{suffix}"
+            username = base_username[:32 - len(tail)] + tail
+        email = None
+        if claim_email and "@" in str(claim_email) and not User.objects.filter(email__iexact=str(claim_email)).exists():
+            email = str(claim_email).lower()
+        try:
+            with transaction.atomic():
+                user = User.objects.create(username=username, email=email, oidc_sub=subject)
+                user.set_unusable_password()
+                user.save(update_fields=["password"])
+                UserProfile.objects.create(user=user)
+            return user
+        except IntegrityError:
+            logger.warning("OIDC user creation collided, retrying", exc_info=True)
+    raise OIDCError("Could not create an account, please try again")
 
 
 def complete_login(request, code, auth):
     config = get_config()
+    snapshot = auth.get("config") or {}
+    if snapshot and snapshot.get("issuer", "") != (config.get("issuer") or "").strip():
+        raise OIDCError("OIDC configuration changed during login")
     endpoints = get_endpoints(config)
     if not endpoints["token_endpoint"]:
         raise OIDCError("OIDC token endpoint is not configured")
     token_data = exchange_code(config, code, auth["verifier"], endpoints)
-    claims = fetch_claims(config, token_data, endpoints, auth["nonce"], auth.get("issuer"))
-    return _find_or_create_user(config, claims)
+    claims = fetch_claims(config, token_data, endpoints, auth["nonce"], snapshot.get("issuer", ""))
+    return _find_or_create_user(snapshot or config, claims)

@@ -126,12 +126,17 @@ class OIDCConfigAPI(APIView):
         if not config["client_secret"] and SysOptions.oidc_config.get("client_secret"):
             config["client_secret"] = SysOptions.oidc_config["client_secret"]
         try:
-            if config["enabled"]:
-                endpoints = oidc.get_endpoints(config)
-                if not all(endpoints[key] for key in ("authorization_endpoint", "token_endpoint", "userinfo_endpoint")):
-                    return self.error("Please configure the OIDC endpoints or issuer")
+            endpoints = oidc.get_endpoints(config)
+            for key in oidc.ENDPOINT_KEYS:
+                if not config[key] and endpoints[key]:
+                    config[key] = endpoints[key]
         except oidc.OIDCError as e:
             return self.error(str(e))
+        if config["enabled"]:
+            if not config["client_id"] or not config["client_secret"]:
+                return self.error("Client ID and Client Secret are required")
+            if not all(endpoints[key] for key in ("authorization_endpoint", "token_endpoint", "userinfo_endpoint")):
+                return self.error("Please configure the OIDC endpoints or issuer")
         SysOptions.oidc_config = config
         return self.success()
 

@@ -1,5 +1,6 @@
 import hashlib
 import ipaddress
+import logging
 import os
 import secrets
 import time
@@ -37,6 +38,8 @@ from ..serializers import (ApplyResetPasswordSerializer, ResetPasswordSerializer
 from ..serializers import (TwoFactorAuthCodeSerializer, UserProfileSerializer,
                            EditUserProfileSerializer, ImageUploadForm)
 from ..tasks import send_email_async
+
+logger = logging.getLogger(__name__)
 
 
 class UserProfileAPI(APIView):
@@ -518,7 +521,7 @@ class OIDCCallbackAPI(View):
         code = request.GET.get("code")
         state = request.GET.get("state")
         auth_state = request.session.pop(oidc.OIDC_SESSION_KEY, None)
-        if (not auth_state or not code or not state
+        if (not isinstance(auth_state, dict) or not code or not state
                 or not secrets.compare_digest(state, auth_state.get("state", ""))
                 or time.time() - auth_state.get("created_at", 0) > oidc.STATE_TTL):
             return failed("Invalid OIDC state")
@@ -527,6 +530,9 @@ class OIDCCallbackAPI(View):
             user = oidc.complete_login(request, code, auth_state)
         except oidc.OIDCError as e:
             return failed(str(e))
+        except Exception:
+            logger.exception("Unexpected OIDC login failure")
+            return failed("OIDC login failed")
         if user.is_disabled:
             return failed("Your account has been disabled")
 

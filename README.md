@@ -52,11 +52,14 @@ Open the admin page -> Configuration -> **OIDC / OAuth2 (SSO) Config** to enable
 2. Enter the Issuer and click **Discover**, or fill in the Authorization, Token, Userinfo and JWKS URIs manually.
    For pure OAuth2 providers without an ID token, the JWKS URI is not required. All endpoints must use HTTPS
    (plain HTTP is only accepted for `localhost` / `127.0.0.1`).
-3. Set `Client ID`, `Client Secret`, the scope, and the claim names used for username and email.
+3. Set `Client ID`, `Client Secret`, the scope, and the claim names used for subject (`sub` by default,
+   use `id` for OAuth2 providers such as GitHub), username and email.
    The login flow uses Authorization Code + PKCE (S256) plus a session-bound `state` and `nonce`.
 4. Choose **Unknown User Action**: reject logins for accounts that do not exist yet, or create a regular user
-   automatically with an unusable password. Existing accounts are matched by username, or by a verified email
-   claim; the identity provider never grants admin privileges.
+   automatically with an unusable password. Accounts are bound to the identity provider's subject claim
+   (`oidc_sub`); an existing account is linked only when the provider returns a verified email matching it,
+   and only if that account is not already bound. Username claims are never used for authentication, and
+   the identity provider can never grant admin privileges.
 
 `PyJWT[crypto]` is used to verify OIDC ID tokens (signature, issuer, audience, expiry and nonce).
 
