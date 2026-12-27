@@ -29,6 +29,9 @@ export default {
       data
     })
   },
+  getOIDCLoginURL () {
+    return ajax('oidc/login', 'get')
+  },
   checkUsernameOrEmail (username, email) {
     return ajax('check_username_or_email', 'post', {
       data: {

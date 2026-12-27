@@ -25,6 +25,10 @@
         :loading="btnLoginLoading">
         {{$t('m.UserLogin')}}
       </Button>
+      <Button v-if="website.oidc_enabled" type="ghost" @click="handleOIDCLogin"
+              class="btn" long :loading="oidcLoading">
+        {{$t('m.OIDC_Login')}}
+      </Button>
       <a v-if="website.allow_register" @click.stop="handleBtnClick('register')">{{$t('m.No_Account')}}</a>
       <a @click.stop="goResetPassword" style="float: right">{{$t('m.Forget_Password')}}</a>
     </div>
@@ -51,6 +55,7 @@
       return {
         tfaRequired: false,
         btnLoginLoading: false,
+        oidcLoading: false,
         formLogin: {
           username: '',
           password: '',
@@ -94,6 +99,14 @@
               this.tfaRequired = true
             }
           })
+        })
+      },
+      handleOIDCLogin () {
+        this.oidcLoading = true
+        api.getOIDCLoginURL().then(res => {
+          window.location.href = res.data.data.url
+        }).catch(() => {
+          this.oidcLoading = false
         })
       },
       goResetPassword () {

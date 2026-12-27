@@ -193,6 +193,7 @@ export const m = {
   No_Account: 'No account? Register now!',
   Forget_Password: 'Forget Password',
   UserLogin: 'Login',
+  OIDC_Login: 'Login with SSO (OIDC)',
   Welcome_back: 'Welcome back to OJ',
   // OIRank.vue
   OI_Ranklist: 'OI Ranklist',

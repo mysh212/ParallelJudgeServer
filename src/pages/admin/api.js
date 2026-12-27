@@ -127,6 +127,19 @@ export default {
       data
     })
   },
+  getOIDCConfig () {
+    return ajax('admin/oidc', 'get')
+  },
+  editOIDCConfig (data) {
+    return ajax('admin/oidc', 'post', {
+      data
+    })
+  },
+  discoverOIDC (issuer) {
+    return ajax('admin/oidc/discover', 'post', {
+      data: {issuer}
+    })
+  },
   getJudgeServer () {
     return ajax('admin/judge_server', 'get')
   },

@@ -85,6 +85,88 @@
       </el-form>
       <save @click.native="saveWebsiteConfig"></save>
     </Panel>
+
+    <Panel :title="$t('m.OIDC_Config')">
+      <el-form label-position="left" label-width="170px" :model="oidcConfig">
+        <el-row :gutter="20">
+          <el-col :span="24">
+            <el-form-item :label="$t('m.OIDC_Enabled')">
+              <el-switch v-model="oidcConfig.enabled"></el-switch>
+            </el-form-item>
+          </el-col>
+          <el-col :span="16">
+            <el-form-item :label="$t('m.OIDC_Issuer')">
+              <el-input v-model="oidcConfig.issuer" placeholder="https://sso.example.com/realms/oj"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item>
+              <el-button @click="discoverOIDC" :loading="discovering">{{$t('m.OIDC_Discover')}}</el-button>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('m.OIDC_Client_ID')" required>
+              <el-input v-model="oidcConfig.client_id"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('m.OIDC_Client_Secret')" required>
+              <el-input v-model="oidcConfig.client_secret" type="password"
+                        :placeholder="oidcConfig.client_secret_set ? $t('m.OIDC_Keep_Secret') : ''"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('m.OIDC_Auth_Endpoint')">
+              <el-input v-model="oidcConfig.authorization_endpoint"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('m.OIDC_Token_Endpoint')">
+              <el-input v-model="oidcConfig.token_endpoint"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('m.OIDC_Userinfo_Endpoint')">
+              <el-input v-model="oidcConfig.userinfo_endpoint"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('m.OIDC_JWKS_URI')">
+              <el-input v-model="oidcConfig.jwks_uri"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('m.OIDC_Scope')">
+              <el-input v-model="oidcConfig.scope"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="$t('m.OIDC_Redirect_URI')">
+              <el-input :value="oidcConfig.redirect_uri" readonly></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item :label="$t('m.OIDC_Username_Claim')">
+              <el-input v-model="oidcConfig.username_claim"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item :label="$t('m.OIDC_Email_Claim')">
+              <el-input v-model="oidcConfig.email_claim"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item :label="$t('m.OIDC_Unknown_User')">
+              <el-select v-model="oidcConfig.unknown_user_action" style="width: 100%">
+                <el-option :label="$t('m.OIDC_Reject_User')" value="reject"></el-option>
+                <el-option :label="$t('m.OIDC_Auto_Create_User')" value="auto_create"></el-option>
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <save @click.native="saveOIDCConfig"></save>
+    </Panel>
   </div>
 </template>
 
@@ -105,7 +187,9 @@
           email: 'email@example.com',
           tls: true
         },
-        websiteConfig: {}
+        websiteConfig: {},
+        oidcConfig: {},
+        discovering: false
       }
     },
     mounted () {
@@ -119,6 +203,10 @@
       })
       api.getWebsiteConfig().then(res => {
         this.websiteConfig = res.data.data
+      }).catch(() => {
+      })
+      api.getOIDCConfig().then(res => {
+        this.oidcConfig = res.data.data
       }).catch(() => {
       })
     },
@@ -152,6 +240,29 @@
       },
       saveWebsiteConfig () {
         api.editWebsiteConfig(this.websiteConfig).then(() => {
+        }).catch(() => {
+        })
+      },
+      discoverOIDC () {
+        if (!this.oidcConfig.issuer) {
+          this.$warning('Please enter the issuer first')
+          return
+        }
+        this.discovering = true
+        api.discoverOIDC(this.oidcConfig.issuer).then(res => {
+          this.discovering = false
+          Object.assign(this.oidcConfig, res.data.data)
+          this.$success(this.$i18n.t('m.OIDC_Discovered'))
+        }).catch(() => {
+          this.discovering = false
+        })
+      },
+      saveOIDCConfig () {
+        api.editOIDCConfig(this.oidcConfig).then(() => {
+          this.$success(this.$i18n.t('m.OIDC_Saved'))
+          api.getOIDCConfig().then(res => {
+            this.oidcConfig = res.data.data
+          })
         }).catch(() => {
         })
       }

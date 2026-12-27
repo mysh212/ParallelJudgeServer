@@ -193,6 +193,7 @@ export const m = {
   No_Account: '还没账号，立即注册!',
   Forget_Password: '忘记密码',
   UserLogin: '登录',
+  OIDC_Login: '使用 SSO 登录',
   Welcome_back: '欢迎回来',
   // OIRank.vue
   OI_Ranklist: 'OI 排名',

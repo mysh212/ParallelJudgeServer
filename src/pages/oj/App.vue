@@ -38,9 +38,35 @@
     },
     mounted () {
       this.getWebsiteConfig()
+      this.handleOIDCCallback()
     },
     methods: {
-      ...mapActions(['getWebsiteConfig', 'changeDomTitle'])
+      ...mapActions(['getWebsiteConfig', 'changeDomTitle', 'getProfile']),
+      handleOIDCCallback () {
+        let error = null
+        let success = false
+        const kept = []
+        window.location.search.slice(1).split('&').forEach(part => {
+          if (part.startsWith('oidc_error=')) {
+            error = decodeURIComponent(part.slice('oidc_error='.length).replace(/\+/g, ' '))
+          } else if (part.startsWith('oidc_login=')) {
+            success = part.slice('oidc_login='.length) === 'success'
+          } else if (part) {
+            kept.push(part)
+          }
+        })
+        if (error === null && !success) {
+          return
+        }
+        const query = kept.join('&')
+        window.history.replaceState({}, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash)
+        if (error !== null) {
+          this.$error(error)
+        } else {
+          this.getProfile()
+          this.$success(this.$i18n.t('m.Welcome_back'))
+        }
+      }
     },
     computed: {
       ...mapState(['website'])
