@@ -549,6 +549,10 @@
       color: @oj-primary;
       .copy {
         padding-left: 8px;
+        transition: opacity 0.2s ease, transform 0.2s @oj-ease;
+        &:hover {
+          transform: scale(1.15);
+        }
       }
     }
     p.content {
@@ -571,6 +575,11 @@
         border: 1px solid @oj-border;
         border-radius: 8px;
         background: #f8fafd;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        &:hover {
+          border-color: #c6dcf8;
+          box-shadow: 0 4px 14px rgba(45, 140, 240, 0.08);
+        }
       }
     }
   }

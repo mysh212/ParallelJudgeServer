@@ -94,16 +94,12 @@
     font-size: small;
     color: #7d8da3;
     filter: blur(20px);
-	transition: 0.7s all;
+    transition: filter 0.5s ease, color 0.3s ease;
   }
 
   .footer:hover {
-	filter: none;
+    filter: none;
+    color: #495060;
   }
-
-  .fadeInUp-enter-active {
-    animation: fadeInUp .8s;
-  }
-
 
 </style>

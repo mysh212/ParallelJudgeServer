@@ -16,6 +16,12 @@ table {
   border: 1px solid @oj-border;
   border-radius: 10px;
   box-shadow: @oj-shadow;
+  transition: transform 0.25s @oj-ease, box-shadow 0.25s @oj-ease;
+}
+
+.content-app .ivu-card:not(#submit-code):hover {
+  transform: translateY(-2px);
+  box-shadow: @oj-shadow-hover;
 }
 
 .ivu-card-head {
@@ -29,10 +35,26 @@ table {
 
 .ivu-btn {
   border-radius: 6px;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease,
+    box-shadow 0.2s ease, transform 0.2s @oj-ease;
+}
+
+.ivu-btn:hover:not(:disabled):not(.ivu-btn-loading) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(45, 140, 240, 0.16);
+}
+
+.ivu-btn:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .ivu-btn-circle, .ivu-btn-circle-outline {
   border-radius: 32px;
+}
+
+.ivu-btn:focus-visible {
+  outline: 2px solid @oj-primary;
+  outline-offset: 2px;
 }
 
 .ivu-table th {
@@ -43,14 +65,6 @@ table {
 
 .ivu-table td {
   border-bottom-color: #edf1f7;
-}
-
-.ivu-card-head {
-  border-bottom-width: 0;
-}
-
-.ivu-table td {
-  border-bottom-color: #dddddd;
 }
 
 .ivu-table .first-ac {
@@ -70,6 +84,12 @@ table {
 
 .ivu-tag {
   border-radius: 4px;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.ivu-menu-horizontal .ivu-menu-item,
+.ivu-menu-horizontal .ivu-menu-submenu {
+  transition: color 0.2s ease, background-color 0.2s ease, border-bottom 0.2s ease;
 }
 
 .ivu-modal-content {

@@ -95,12 +95,24 @@ a.emphasis{
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translate(0, 50px);
+    transform: translate3d(0, 24px, 0);
   }
 
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes fadeOutUp {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0);
   }
 }
 
@@ -111,6 +123,34 @@ a.emphasis{
 
   to {
     opacity: 1;
+  }
+}
+
+@keyframes panelEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fadeInUp-enter-active {
+  animation: fadeInUp 0.45s @oj-ease both;
+}
+
+.fadeInUp-leave-active {
+  animation: fadeOutUp 0.2s ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

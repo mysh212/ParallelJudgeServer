@@ -142,6 +142,7 @@
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     box-shadow: 0 4px 20px rgba(31, 45, 61, 0.08);
+    transition: box-shadow 0.3s ease;
 
     .oj-menu {
       background: transparent;
@@ -156,6 +157,11 @@
       color: @oj-primary;
       float: left;
       line-height: 60px;
+      transition: opacity 0.2s ease;
+
+      &:hover {
+        opacity: 0.8;
+      }
     }
 
     .drop-menu {

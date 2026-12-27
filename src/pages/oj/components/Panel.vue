@@ -64,5 +64,6 @@
   .panel-body {
     word-break: break-all;
     word-wrap: break-word;
+    animation: panelEnter 0.45s @oj-ease both;
   }
 </style>
