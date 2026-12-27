@@ -1009,3 +1009,27 @@ class OIDCLoginTest(APITestCase):
             resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
         self.assertIn("oidc_error=", resp["Location"])
         self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_id_token_issuer_trailing_slash(self):
+        from account import oidc
+        payload = {"iss": "https://sso.test/application/o/oj/", "aud": "oj-client",
+                   "exp": 9999999999, "sub": "s1", "nonce": "n1"}
+        endpoints = {"jwks_uri": "https://sso.test/application/o/oj/jwks/"}
+        with mock.patch("jwt.get_unverified_header", return_value={"alg": "RS256"}), \
+             mock.patch("jwt.decode", side_effect=[payload, payload]) as decode_mock, \
+             mock.patch("jwt.PyJWKClient"):
+            claims = oidc._verify_id_token("id-token", SysOptions.oidc_config, endpoints,
+                                           "n1", "https://sso.test/application/o/oj")
+        self.assertEqual(claims["sub"], "s1")
+        self.assertEqual(decode_mock.call_args.kwargs["issuer"], payload["iss"])
+
+    def test_id_token_rejects_other_issuer(self):
+        from account import oidc
+        payload = {"iss": "https://evil.test/application/o/oj/", "aud": "oj-client",
+                   "exp": 9999999999, "sub": "s1", "nonce": "n1"}
+        endpoints = {"jwks_uri": "https://sso.test/application/o/oj/jwks/"}
+        with mock.patch("jwt.get_unverified_header", return_value={"alg": "RS256"}), \
+             mock.patch("jwt.decode", return_value=payload):
+            with self.assertRaisesRegex(oidc.OIDCError, "issuer mismatch"):
+                oidc._verify_id_token("id-token", SysOptions.oidc_config, endpoints,
+                                      "n1", "https://sso.test/application/o/oj")

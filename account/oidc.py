@@ -19,6 +19,11 @@ OIDC_SESSION_KEY = "oidc_auth"
 STATE_TTL = 600
 HTTP_TIMEOUT = 10
 DISCOVERY_CACHE_TTL = 300
+ID_TOKEN_LEEWAY = 30
+ALLOWED_ID_TOKEN_ALGORITHMS = (
+    "RS256", "RS384", "RS512", "PS256", "PS384", "PS512",
+    "ES256", "ES384", "ES512", "EdDSA",
+)
 
 DEFAULT_CONFIG = {
     "enabled": False,
@@ -173,10 +178,26 @@ def _verify_id_token(id_token, config, endpoints, nonce, issuer):
     if not jwks_uri or not issuer:
         raise OIDCError("OIDC issuer and jwks_uri are required to verify ID tokens")
     try:
+        header = jwt.get_unverified_header(id_token)
+        if header.get("alg") not in ALLOWED_ID_TOKEN_ALGORITHMS:
+            raise OIDCError("Unsupported OIDC ID token signing algorithm")
+        unverified = jwt.decode(id_token, options={"verify_signature": False})
+        token_issuer = str(unverified.get("iss") or "")
+        # Providers such as Authentik publish an issuer ending in '/', while admins often enter the
+        # same URL without it. Only tolerate trailing-slash differences; any other issuer is rejected.
+        if not token_issuer or token_issuer.rstrip("/") != issuer.rstrip("/"):
+            raise OIDCError("OIDC ID token issuer mismatch")
+        audience = config["client_id"]
+        token_aud = unverified.get("aud")
+        audiences = token_aud if isinstance(token_aud, list) else [token_aud]
+        if audience not in audiences:
+            raise OIDCError("OIDC ID token audience mismatch")
         signing_key = PyJWKClient(jwks_uri, timeout=HTTP_TIMEOUT).get_signing_key_from_jwt(id_token)
-        claims = jwt.decode(id_token, signing_key.key, algorithms=["RS256", "ES256"],
-                            audience=config["client_id"], issuer=issuer,
+        claims = jwt.decode(id_token, signing_key.key, algorithms=ALLOWED_ID_TOKEN_ALGORITHMS,
+                            audience=audience, issuer=token_issuer, leeway=ID_TOKEN_LEEWAY,
                             options={"require": ["exp", "iss", "aud", "sub"]})
+    except OIDCError:
+        raise
     except Exception:
         logger.warning("OIDC ID token verification failed", exc_info=True)
         raise OIDCError("Invalid OIDC ID token")
