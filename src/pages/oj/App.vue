@@ -93,7 +93,7 @@
     text-align: center;
     font-size: small;
 	filter: blur(20px);
-	transition: 1s all;
+	transition: 0.7s all;
   }
 
   .footer:hover {
