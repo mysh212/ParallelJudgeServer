@@ -145,17 +145,22 @@
               <el-input :value="oidcConfig.redirect_uri" readonly></el-input>
             </el-form-item>
           </el-col>
-          <el-col :span="8">
+          <el-col :span="6">
+            <el-form-item :label="$t('m.OIDC_Subject_Claim')">
+              <el-input v-model="oidcConfig.subject_claim"></el-input>
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
             <el-form-item :label="$t('m.OIDC_Username_Claim')">
               <el-input v-model="oidcConfig.username_claim"></el-input>
             </el-form-item>
           </el-col>
-          <el-col :span="8">
+          <el-col :span="6">
             <el-form-item :label="$t('m.OIDC_Email_Claim')">
               <el-input v-model="oidcConfig.email_claim"></el-input>
             </el-form-item>
           </el-col>
-          <el-col :span="8">
+          <el-col :span="6">
             <el-form-item :label="$t('m.OIDC_Unknown_User')">
               <el-select v-model="oidcConfig.unknown_user_action" style="width: 100%">
                 <el-option :label="$t('m.OIDC_Reject_User')" value="reject"></el-option>

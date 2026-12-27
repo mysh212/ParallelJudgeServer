@@ -64,6 +64,7 @@ export const m = {
   OIDC_JWKS_URI: 'JWKS URI',
   OIDC_Scope: 'Scope',
   OIDC_Redirect_URI: 'Redirect URI',
+  OIDC_Subject_Claim: 'Subject Claim',
   OIDC_Username_Claim: 'Username Claim',
   OIDC_Email_Claim: 'Email Claim',
   OIDC_Unknown_User: 'Unknown User Action',

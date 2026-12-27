@@ -64,6 +64,7 @@ export const m = {
   OIDC_JWKS_URI: 'JWKS URI',
   OIDC_Scope: 'Scope',
   OIDC_Redirect_URI: '回呼網址',
+  OIDC_Subject_Claim: '主體識別欄位',
   OIDC_Username_Claim: '使用者名稱欄位',
   OIDC_Email_Claim: '電子郵件欄位',
   OIDC_Unknown_User: '帳號不存在時的處理',
