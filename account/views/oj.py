@@ -1,16 +1,21 @@
 import hashlib
 import ipaddress
 import os
+import secrets
+import time
 from datetime import timedelta
 from importlib import import_module
+from urllib.parse import quote
 
 import qrcode
 from django.conf import settings
 from django.contrib import auth
 from django.db import transaction
+from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.utils.decorators import method_decorator
 from django.utils.timezone import now
+from django.views import View
 from django.views.decorators.csrf import ensure_csrf_cookie, csrf_exempt
 from otpauth import OtpAuth
 
@@ -22,6 +27,7 @@ from utils.api import APIView, validate_serializer, CSRFExemptAPIView
 from utils.captcha import Captcha
 from utils.images import image_suffix
 from utils.shortcuts import rand_str, img2base64, datetime2str
+from .. import oidc
 from ..decorators import login_required
 from ..models import User, UserProfile, AdminType
 from ..serializers import (ApplyResetPasswordSerializer, ResetPasswordSerializer,
@@ -486,3 +492,43 @@ class SSOAPI(CSRFExemptAPIView):
         except User.DoesNotExist:
             return self.error("User does not exist")
         return self.success({"username": user.username, "avatar": user.userprofile.avatar, "admin_type": user.admin_type})
+
+
+class OIDCLoginAPI(APIView):
+    def get(self, request):
+        if not oidc.is_enabled():
+            return self.error("OIDC login is not enabled")
+        try:
+            url = oidc.build_authorization_url(request, oidc.get_config())
+        except oidc.OIDCError as e:
+            return self.error(str(e))
+        return self.success({"url": url})
+
+
+class OIDCCallbackAPI(View):
+    def get(self, request):
+        home = SysOptions.website_base_url.rstrip("/") + "/"
+
+        def failed(message):
+            return redirect(home + "?oidc_error=" + quote(message))
+
+        if not oidc.is_enabled():
+            return failed("OIDC login is not enabled")
+
+        code = request.GET.get("code")
+        state = request.GET.get("state")
+        auth_state = request.session.pop(oidc.OIDC_SESSION_KEY, None)
+        if (not auth_state or not code or not state
+                or not secrets.compare_digest(state, auth_state.get("state", ""))
+                or time.time() - auth_state.get("created_at", 0) > oidc.STATE_TTL):
+            return failed("Invalid OIDC state")
+
+        try:
+            user = oidc.complete_login(request, code, auth_state)
+        except oidc.OIDCError as e:
+            return failed(str(e))
+        if user.is_disabled:
+            return failed("Your account has been disabled")
+
+        auth.login(request, user)
+        return redirect(home + "?oidc_login=success")

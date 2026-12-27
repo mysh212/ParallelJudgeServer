@@ -43,6 +43,23 @@ shows how the containers fit together, but its `postgres:10` is too old for this
 | `CSRF_TRUSTED_ORIGINS` | only if a proxy changes the `Host` header: public addresses like `https://oj.example.com`, separated by commas. The website base URL in the admin page is always trusted |
 | `SENTRY_DSN` | send errors to your own Sentry project. Off by default |
 
+### SSO (OIDC / OAuth2)
+
+Open the admin page -> Configuration -> **OIDC / OAuth2 (SSO) Config** to enable single sign-on:
+
+1. Register a confidential client at your identity provider with the redirect URI shown in the admin page
+   (by default `<website_base_url>/api/oidc/callback/`) and make sure `website_base_url` matches the public URL.
+2. Enter the Issuer and click **Discover**, or fill in the Authorization, Token, Userinfo and JWKS URIs manually.
+   For pure OAuth2 providers without an ID token, the JWKS URI is not required. All endpoints must use HTTPS
+   (plain HTTP is only accepted for `localhost` / `127.0.0.1`).
+3. Set `Client ID`, `Client Secret`, the scope, and the claim names used for username and email.
+   The login flow uses Authorization Code + PKCE (S256) plus a session-bound `state` and `nonce`.
+4. Choose **Unknown User Action**: reject logins for accounts that do not exist yet, or create a regular user
+   automatically with an unusable password. Existing accounts are matched by username, or by a verified email
+   claim; the identity provider never grants admin privileges.
+
+`PyJWT[crypto]` is used to verify OIDC ID tokens (signature, issuer, audience, expiry and nonce).
+
 ### Upgrading from a version with Django 3.2
 
 1. Back up the database, for example with `pg_dump`.

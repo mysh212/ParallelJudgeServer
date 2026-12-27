@@ -49,3 +49,22 @@ class JudgeServerHeartbeatSerializer(serializers.Serializer):
 class EditJudgeServerSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     is_disabled = serializers.BooleanField()
+
+
+class OIDCConfigSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField(default=False)
+    client_id = serializers.CharField(max_length=256, required=False, allow_blank=True, default="")
+    client_secret = serializers.CharField(max_length=256, required=False, allow_blank=True, default="")
+    issuer = serializers.CharField(max_length=256, required=False, allow_blank=True, default="")
+    authorization_endpoint = serializers.CharField(max_length=512, required=False, allow_blank=True, default="")
+    token_endpoint = serializers.CharField(max_length=512, required=False, allow_blank=True, default="")
+    userinfo_endpoint = serializers.CharField(max_length=512, required=False, allow_blank=True, default="")
+    jwks_uri = serializers.CharField(max_length=512, required=False, allow_blank=True, default="")
+    scope = serializers.CharField(max_length=512, required=False, allow_blank=True, default="openid profile email")
+    username_claim = serializers.CharField(max_length=64, required=False, allow_blank=True, default="preferred_username")
+    email_claim = serializers.CharField(max_length=64, required=False, allow_blank=True, default="email")
+    unknown_user_action = serializers.ChoiceField(choices=("reject", "auto_create"), default="reject")
+
+
+class OIDCDiscoverSerializer(serializers.Serializer):
+    issuer = serializers.CharField(max_length=256)

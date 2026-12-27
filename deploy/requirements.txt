@@ -16,6 +16,7 @@ jsonfield==3.2.0
 otpauth==1.0.1
 pillow==13.0.0
 psycopg2==2.9.13
+PyJWT[crypto]==2.10.1
 python-dateutil==2.9.0.post0
 # not used by the code, but sessions stored in Redis by Django 3.2 can not be read without it
 pytz==2026.6

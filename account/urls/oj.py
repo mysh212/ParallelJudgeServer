@@ -5,7 +5,8 @@ from ..views.oj import (ApplyResetPasswordAPI, ResetPasswordAPI,
                         UserLoginAPI, UserLogoutAPI, UsernameOrEmailCheck,
                         AvatarUploadAPI, TwoFactorAuthAPI, UserProfileAPI,
                         UserRankAPI, CheckTFARequiredAPI, SessionManagementAPI,
-                        ProfileProblemDisplayIDRefreshAPI, OpenAPIAppkeyAPI, SSOAPI)
+                        ProfileProblemDisplayIDRefreshAPI, OpenAPIAppkeyAPI, SSOAPI,
+                        OIDCLoginAPI, OIDCCallbackAPI)
 
 from utils.captcha.views import CaptchaAPIView
 
@@ -27,5 +28,7 @@ urlpatterns = [
     re_path(r"^user_rank/?$", UserRankAPI.as_view(), name="user_rank_api"),
     re_path(r"^sessions/?$", SessionManagementAPI.as_view(), name="session_management_api"),
     re_path(r"^open_api_appkey/?$", OpenAPIAppkeyAPI.as_view(), name="open_api_appkey_api"),
-    re_path(r"^sso?$", SSOAPI.as_view(), name="sso_api")
+    re_path(r"^sso?$", SSOAPI.as_view(), name="sso_api"),
+    re_path(r"^oidc/login/?$", OIDCLoginAPI.as_view(), name="oidc_login_api"),
+    re_path(r"^oidc/callback/?$", OIDCCallbackAPI.as_view(), name="oidc_callback_api"),
 ]

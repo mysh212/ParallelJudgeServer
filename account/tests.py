@@ -862,3 +862,116 @@ class AvatarUploadAPITest(APITestCase):
         self.assertTrue(files[0].endswith(".png"))
         user.userprofile.refresh_from_db()
         self.assertTrue(user.userprofile.avatar.endswith(files[0]))
+
+
+class OIDCLoginTest(APITestCase):
+    def setUp(self):
+        SysOptions.oidc_config = {
+            "enabled": True,
+            "client_id": "oj-client",
+            "client_secret": "oj-secret",
+            "authorization_endpoint": "https://sso.test/authorize",
+            "token_endpoint": "https://sso.test/token",
+            "userinfo_endpoint": "https://sso.test/userinfo",
+            "username_claim": "preferred_username",
+            "email_claim": "email",
+            "unknown_user_action": "reject",
+        }
+        self.login_url = self.reverse("oidc_login_api")
+        self.callback_url = self.reverse("oidc_callback_api")
+
+    def tearDown(self):
+        SysOptions.oidc_config = {}
+
+    def mock_idp(self, claims):
+        token = mock.Mock()
+        token.json.return_value = {"access_token": "access-token"}
+        userinfo = mock.Mock()
+        userinfo.json.return_value = claims
+        return (mock.patch("account.oidc.requests.post", return_value=token),
+                mock.patch("account.oidc.requests.get", return_value=userinfo))
+
+    def start_login(self):
+        resp = self.client.get(self.login_url)
+        self.assertSuccess(resp)
+        return resp.data["data"]["url"]
+
+    def test_disabled(self):
+        config = dict(SysOptions.oidc_config, enabled=False)
+        SysOptions.oidc_config = config
+        self.assertFailed(self.client.get(self.login_url), "OIDC login is not enabled")
+
+    def test_authorization_url(self):
+        from urllib.parse import parse_qs, urlsplit
+        url = self.start_login()
+        parts = urlsplit(url)
+        params = parse_qs(parts.query)
+        self.assertEqual(parts.netloc, "sso.test")
+        self.assertEqual(params["client_id"], ["oj-client"])
+        self.assertEqual(params["response_type"], ["code"])
+        self.assertEqual(params["code_challenge_method"], ["S256"])
+        self.assertEqual(params["redirect_uri"], [SysOptions.website_base_url.rstrip("/") + "/api/oidc/callback/"])
+        self.assertEqual(self.client.session["oidc_auth"]["state"], params["state"][0])
+
+    def test_invalid_state(self):
+        self.start_login()
+        resp = self.client.get(self.callback_url, data={"code": "code", "state": "wrong"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("oidc_error=Invalid+OIDC+state", resp["Location"])
+
+    def test_state_is_single_use(self):
+        self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "s1", "preferred_username": "alice"})
+        with post_mock, get_mock:
+            self.client.get(self.callback_url, data={"code": "code", "state": state})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertIn("oidc_error=Invalid+OIDC+state", resp["Location"])
+
+    def test_login_existing_user(self):
+        user = self.create_user("alice", "password", login=False)
+        self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "s1", "preferred_username": "Alice", "email": "alice@test.com"})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp["Location"].endswith("?oidc_login=success"))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.id)
+
+    def test_unknown_user_rejected(self):
+        self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "s1", "preferred_username": "nobody"})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertIn("oidc_error=", resp["Location"])
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_unknown_user_auto_create(self):
+        config = dict(SysOptions.oidc_config, unknown_user_action="auto_create")
+        SysOptions.oidc_config = config
+        self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "s1", "preferred_username": "New User!",
+                                             "email": "new@test.com", "email_verified": True})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertTrue(resp["Location"].endswith("?oidc_login=success"))
+        user = User.objects.get(username="new_user")
+        self.assertEqual(user.email, "new@test.com")
+        self.assertFalse(user.has_usable_password())
+        self.assertTrue(UserProfile.objects.filter(user=user).exists())
+
+    def test_disabled_user_rejected(self):
+        user = self.create_user("alice", "password", login=False)
+        user.is_disabled = True
+        user.save()
+        self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "s1", "preferred_username": "alice"})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertIn("oidc_error=", resp["Location"])
+        self.assertNotIn("_auth_user_id", self.client.session)

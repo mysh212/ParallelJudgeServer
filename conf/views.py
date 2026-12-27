@@ -12,6 +12,7 @@ from django.conf import settings
 from django.utils import timezone
 from requests.exceptions import RequestException
 
+from account import oidc
 from account.decorators import super_admin_required
 from account.models import User
 from contest.models import Contest
@@ -26,7 +27,8 @@ from .models import JudgeServer
 from .serializers import (CreateEditWebsiteConfigSerializer,
                           CreateSMTPConfigSerializer, EditSMTPConfigSerializer,
                           JudgeServerHeartbeatSerializer,
-                          JudgeServerSerializer, TestSMTPConfigSerializer, EditJudgeServerSerializer)
+                          JudgeServerSerializer, TestSMTPConfigSerializer, EditJudgeServerSerializer,
+                          OIDCConfigSerializer, OIDCDiscoverSerializer)
 
 
 class SMTPAPI(APIView):
@@ -92,6 +94,7 @@ class WebsiteConfigAPI(APIView):
         ret = {key: getattr(SysOptions, key) for key in
                ["website_base_url", "website_name", "website_name_shortcut",
                 "website_footer", "allow_register", "submission_list_show_all"]}
+        ret["oidc_enabled"] = oidc.is_enabled()
         return self.success(ret)
 
     @super_admin_required
@@ -103,6 +106,49 @@ class WebsiteConfigAPI(APIView):
                     v = parser.clean(v)
             setattr(SysOptions, k, v)
         return self.success()
+
+
+class OIDCConfigAPI(APIView):
+    @super_admin_required
+    def get(self, request):
+        config = oidc.get_config()
+        config["client_secret_set"] = bool(config["client_secret"])
+        config["client_secret"] = ""
+        config["redirect_uri"] = oidc.get_redirect_uri()
+        return self.success(config)
+
+    @super_admin_required
+    @validate_serializer(OIDCConfigSerializer)
+    def post(self, request):
+        config = oidc.get_config()
+        config.update(request.data)
+        # An empty secret means "keep the existing one" when already configured
+        if not config["client_secret"] and SysOptions.oidc_config.get("client_secret"):
+            config["client_secret"] = SysOptions.oidc_config["client_secret"]
+        try:
+            if config["enabled"]:
+                endpoints = oidc.get_endpoints(config)
+                if not all(endpoints[key] for key in ("authorization_endpoint", "token_endpoint", "userinfo_endpoint")):
+                    return self.error("Please configure the OIDC endpoints or issuer")
+        except oidc.OIDCError as e:
+            return self.error(str(e))
+        SysOptions.oidc_config = config
+        return self.success()
+
+    put = post
+
+
+class OIDCDiscoverAPI(APIView):
+    @super_admin_required
+    @validate_serializer(OIDCDiscoverSerializer)
+    def post(self, request):
+        try:
+            document = oidc.discover(request.data["issuer"].strip())
+        except oidc.OIDCError as e:
+            return self.error(str(e))
+        return self.success({key: document.get(key, "") for key in
+                             ["issuer", "authorization_endpoint", "token_endpoint",
+                              "userinfo_endpoint", "jwks_uri"]})
 
 
 class JudgeServerAPI(APIView):

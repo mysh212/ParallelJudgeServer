@@ -1,0 +1,250 @@
+import base64
+import hashlib
+import re
+import secrets
+import time
+from urllib.parse import urlencode, urlsplit
+
+import requests
+
+from options.options import SysOptions
+from utils.cache import cache
+from .models import User, UserProfile
+
+OIDC_SESSION_KEY = "oidc_auth"
+STATE_TTL = 600
+HTTP_TIMEOUT = 10
+DISCOVERY_CACHE_TTL = 300
+
+DEFAULT_CONFIG = {
+    "enabled": False,
+    "client_id": "",
+    "client_secret": "",
+    "issuer": "",
+    "authorization_endpoint": "",
+    "token_endpoint": "",
+    "userinfo_endpoint": "",
+    "jwks_uri": "",
+    "scope": "openid profile email",
+    "username_claim": "preferred_username",
+    "email_claim": "email",
+    "unknown_user_action": "reject",
+}
+
+ENDPOINT_KEYS = ("authorization_endpoint", "token_endpoint", "userinfo_endpoint", "jwks_uri")
+
+
+class OIDCError(Exception):
+    pass
+
+
+def get_config():
+    stored = SysOptions.oidc_config
+    if not isinstance(stored, dict):
+        return dict(DEFAULT_CONFIG)
+    config = dict(DEFAULT_CONFIG)
+    for key, default in DEFAULT_CONFIG.items():
+        value = stored.get(key)
+        if value is not None:
+            config[key] = value
+    return config
+
+
+def is_enabled():
+    config = get_config()
+    return bool(config["enabled"] and config["client_id"] and config["client_secret"])
+
+
+def _validate_url(url, name):
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        raise OIDCError(f"Invalid {name}")
+    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise OIDCError(f"{name} must use HTTPS")
+    return url
+
+
+def discover(issuer):
+    _validate_url(issuer, "issuer")
+    url = issuer.rstrip("/") + "/.well-known/openid-configuration"
+    try:
+        resp = requests.get(url, timeout=HTTP_TIMEOUT)
+        resp.raise_for_status()
+        data = resp.json()
+    except (requests.RequestException, ValueError) as e:
+        raise OIDCError(f"Failed to discover OIDC configuration: {e}")
+    if not isinstance(data, dict):
+        raise OIDCError("Invalid OIDC discovery document")
+    return data
+
+
+def get_endpoints(config):
+    endpoints = {key: (config.get(key) or "") for key in ENDPOINT_KEYS}
+    issuer = (config.get("issuer") or "").strip()
+    if issuer and not all(endpoints[key] for key in ENDPOINT_KEYS[:3]):
+        cache_key = "oidc_discovery:" + hashlib.sha256(issuer.encode("utf-8")).hexdigest()
+        document = cache.get(cache_key)
+        if document is None:
+            document = discover(issuer)
+            cache.set(cache_key, document, DISCOVERY_CACHE_TTL)
+        for key in ENDPOINT_KEYS:
+            if not endpoints[key]:
+                endpoints[key] = document.get(key) or ""
+    for key in ENDPOINT_KEYS:
+        if endpoints[key]:
+            _validate_url(endpoints[key], key)
+    return endpoints
+
+
+def get_redirect_uri():
+    return f"{SysOptions.website_base_url.rstrip('/')}/api/oidc/callback/"
+
+
+def _b64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def build_authorization_url(request, config):
+    endpoints = get_endpoints(config)
+    if not endpoints["authorization_endpoint"]:
+        raise OIDCError("OIDC authorization endpoint is not configured")
+
+    state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    verifier = _b64url(secrets.token_bytes(32))
+    challenge = _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
+    request.session[OIDC_SESSION_KEY] = {
+        "state": state,
+        "nonce": nonce,
+        "verifier": verifier,
+        "created_at": time.time(),
+        "issuer": (config.get("issuer") or "").strip(),
+    }
+    params = {
+        "response_type": "code",
+        "client_id": config["client_id"],
+        "redirect_uri": get_redirect_uri(),
+        "scope": config["scope"] or "openid profile email",
+        "state": state,
+        "nonce": nonce,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
+    separator = "&" if "?" in endpoints["authorization_endpoint"] else "?"
+    return endpoints["authorization_endpoint"] + separator + urlencode(params)
+
+
+def exchange_code(config, code, verifier, endpoints):
+    try:
+        resp = requests.post(endpoints["token_endpoint"], data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": get_redirect_uri(),
+            "client_id": config["client_id"],
+            "client_secret": config["client_secret"],
+            "code_verifier": verifier,
+        }, headers={"Accept": "application/json"}, timeout=HTTP_TIMEOUT)
+        resp.raise_for_status()
+        token_data = resp.json()
+    except (requests.RequestException, ValueError) as e:
+        raise OIDCError(f"Failed to exchange authorization code: {e}")
+    if not isinstance(token_data, dict) or not token_data.get("access_token"):
+        raise OIDCError("OIDC provider did not return an access token")
+    return token_data
+
+
+def _verify_id_token(id_token, config, endpoints, nonce, issuer):
+    try:
+        import jwt
+        from jwt import PyJWKClient
+    except ImportError:
+        raise OIDCError("PyJWT[crypto] is required to verify OIDC ID tokens")
+
+    jwks_uri = endpoints.get("jwks_uri")
+    if not jwks_uri or not issuer:
+        raise OIDCError("OIDC issuer and jwks_uri are required to verify ID tokens")
+    try:
+        signing_key = PyJWKClient(jwks_uri, timeout=HTTP_TIMEOUT).get_signing_key_from_jwt(id_token)
+        claims = jwt.decode(id_token, signing_key.key, algorithms=["RS256", "ES256"],
+                            audience=config["client_id"], issuer=issuer,
+                            options={"require": ["exp", "iss", "aud", "sub"]})
+    except Exception as e:
+        raise OIDCError(f"Invalid OIDC ID token: {e}")
+    if nonce and claims.get("nonce") != nonce:
+        raise OIDCError("Invalid OIDC nonce")
+    return claims
+
+
+def fetch_claims(config, token_data, endpoints, nonce, issuer):
+    claims = {}
+    if token_data.get("id_token"):
+        claims.update(_verify_id_token(token_data["id_token"], config, endpoints, nonce, issuer))
+    if endpoints["userinfo_endpoint"]:
+        try:
+            resp = requests.get(endpoints["userinfo_endpoint"],
+                                headers={"Authorization": "Bearer " + token_data["access_token"],
+                                         "Accept": "application/json"}, timeout=HTTP_TIMEOUT)
+            resp.raise_for_status()
+            info = resp.json()
+        except (requests.RequestException, ValueError) as e:
+            raise OIDCError(f"Failed to fetch OIDC user info: {e}")
+        if not isinstance(info, dict):
+            raise OIDCError("Invalid OIDC user info response")
+        claims.update(info)
+    if not claims.get("sub") and not claims.get(config["username_claim"]):
+        raise OIDCError("OIDC provider did not return user identity claims")
+    return claims
+
+
+def _sanitize_username(value):
+    username = re.sub(r"[^a-zA-Z0-9_.-]", "_", str(value).strip().lower())
+    return username[:32].strip("._-")
+
+
+def _find_or_create_user(config, claims):
+    username_claim = config["username_claim"] or "preferred_username"
+    email_claim = config["email_claim"] or "email"
+    claim_username = claims.get(username_claim) or claims.get("sub")
+    claim_email = claims.get(email_claim)
+
+    user = None
+    if claim_username:
+        user = User.objects.filter(username__iexact=str(claim_username)).first()
+    if user is None and claim_email and claims.get("email_verified"):
+        # Only auto-link an existing account when the provider confirms the email address
+        user = User.objects.filter(email__iexact=str(claim_email)).first()
+    if user is not None:
+        return user
+
+    if config["unknown_user_action"] != "auto_create":
+        raise OIDCError("Account does not exist; please contact an administrator")
+
+    base_username = _sanitize_username(claim_username)
+    if not base_username:
+        raise OIDCError("OIDC provider did not return a usable username")
+    username = base_username
+    suffix = 1
+    while User.objects.filter(username__iexact=username).exists():
+        suffix += 1
+        tail = f"_{suffix}"
+        username = base_username[:32 - len(tail)] + tail
+
+    email = None
+    if claim_email and "@" in str(claim_email) and not User.objects.filter(email__iexact=str(claim_email)).exists():
+        email = str(claim_email).lower()
+
+    user = User.objects.create(username=username, email=email)
+    user.set_unusable_password()
+    user.save(update_fields=["password"])
+    UserProfile.objects.create(user=user)
+    return user
+
+
+def complete_login(request, code, auth):
+    config = get_config()
+    endpoints = get_endpoints(config)
+    if not endpoints["token_endpoint"]:
+        raise OIDCError("OIDC token endpoint is not configured")
+    token_data = exchange_code(config, code, auth["verifier"], endpoints)
+    claims = fetch_claims(config, token_data, endpoints, auth["nonce"], auth.get("issuer"))
+    return _find_or_create_user(config, claims)

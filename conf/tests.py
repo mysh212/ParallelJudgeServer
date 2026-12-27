@@ -203,3 +203,65 @@ class DashboardInfoAPITest(APITestCase):
         resp = self.client.get(self.url)
         self.assertSuccess(resp)
         self.assertEqual(resp.data["data"]["user_count"], 1)
+
+
+class OIDCConfigAPITest(APITestCase):
+    def setUp(self):
+        self.create_super_admin()
+        self.url = self.reverse("oidc_config_api")
+        self.config = {
+            "enabled": True,
+            "client_id": "oj-client",
+            "client_secret": "oj-secret",
+            "issuer": "",
+            "authorization_endpoint": "https://sso.test/authorize",
+            "token_endpoint": "https://sso.test/token",
+            "userinfo_endpoint": "https://sso.test/userinfo",
+            "jwks_uri": "",
+            "scope": "openid profile email",
+            "username_claim": "preferred_username",
+            "email_claim": "email",
+            "unknown_user_action": "auto_create",
+        }
+
+    def tearDown(self):
+        SysOptions.oidc_config = {}
+
+    def test_save_and_get_config(self):
+        resp = self.client.post(self.url, data=self.config)
+        self.assertSuccess(resp)
+        data = self.client.get(self.url).data["data"]
+        self.assertEqual(data["client_id"], "oj-client")
+        self.assertEqual(data["client_secret"], "")
+        self.assertTrue(data["client_secret_set"])
+        self.assertEqual(data["unknown_user_action"], "auto_create")
+        self.assertTrue(self.client.get(self.reverse("website_info_api")).data["data"]["oidc_enabled"])
+
+    def test_keep_secret_when_blank(self):
+        self.assertSuccess(self.client.post(self.url, data=self.config))
+        data = dict(self.config, client_secret="")
+        self.assertSuccess(self.client.post(self.url, data=data))
+        self.assertEqual(SysOptions.oidc_config["client_secret"], "oj-secret")
+
+    def test_enabled_requires_endpoints(self):
+        data = dict(self.config, authorization_endpoint="", token_endpoint="", userinfo_endpoint="")
+        self.assertFailed(self.client.post(self.url, data=data))
+
+    def test_insecure_endpoint_rejected(self):
+        data = dict(self.config, token_endpoint="http://sso.test/token")
+        self.assertFailed(self.client.post(self.url, data=data))
+
+    @mock.patch("account.oidc.requests.get")
+    def test_discover(self, mocked_get):
+        response = mock.Mock()
+        response.json.return_value = {
+            "issuer": "https://sso.test",
+            "authorization_endpoint": "https://sso.test/authorize",
+            "token_endpoint": "https://sso.test/token",
+            "userinfo_endpoint": "https://sso.test/userinfo",
+            "jwks_uri": "https://sso.test/jwks",
+        }
+        mocked_get.return_value = response
+        resp = self.client.post(self.reverse("oidc_discover_api"), data={"issuer": "https://sso.test"})
+        self.assertSuccess(resp)
+        self.assertEqual(resp.data["data"]["jwks_uri"], "https://sso.test/jwks")
