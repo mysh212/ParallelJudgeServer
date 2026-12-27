@@ -167,10 +167,32 @@ def exchange_code(config, code, verifier, endpoints):
     return token_data
 
 
+def _get_signing_key(jwks_uri, kid):
+    from jwt import PyJWKSet
+    try:
+        resp = requests.get(jwks_uri, headers={
+            "Accept": "application/json",
+            "User-Agent": "OnlineJudge-OIDC/1.0",
+        }, timeout=HTTP_TIMEOUT)
+        resp.raise_for_status()
+        jwk_set = PyJWKSet.from_dict(resp.json())
+    except Exception as e:
+        logger.warning("OIDC JWKS fetch failed from %s: %s", jwks_uri, e)
+        raise OIDCError("Failed to fetch OIDC JWKS")
+    keys = [k for k in jwk_set.keys if k.public_key_use in ("sig", None)]
+    if kid:
+        matches = [k for k in keys if k.key_id == kid]
+        if not matches:
+            raise OIDCError("No matching OIDC signing key")
+        return matches[0].key
+    if len(keys) == 1:
+        return keys[0].key
+    raise OIDCError("Ambiguous OIDC signing key")
+
+
 def _verify_id_token(id_token, config, endpoints, nonce, issuer):
     try:
         import jwt
-        from jwt import PyJWKClient
     except ImportError:
         raise OIDCError("PyJWT[crypto] is required to verify OIDC ID tokens")
 
@@ -192,8 +214,8 @@ def _verify_id_token(id_token, config, endpoints, nonce, issuer):
         audiences = token_aud if isinstance(token_aud, list) else [token_aud]
         if audience not in audiences:
             raise OIDCError("OIDC ID token audience mismatch")
-        signing_key = PyJWKClient(jwks_uri, timeout=HTTP_TIMEOUT).get_signing_key_from_jwt(id_token)
-        claims = jwt.decode(id_token, signing_key.key, algorithms=ALLOWED_ID_TOKEN_ALGORITHMS,
+        signing_key = _get_signing_key(jwks_uri, header.get("kid"))
+        claims = jwt.decode(id_token, signing_key, algorithms=ALLOWED_ID_TOKEN_ALGORITHMS,
                             audience=audience, issuer=token_issuer, leeway=ID_TOKEN_LEEWAY,
                             options={"require": ["exp", "iss", "aud", "sub"]})
     except OIDCError:

@@ -1017,7 +1017,7 @@ class OIDCLoginTest(APITestCase):
         endpoints = {"jwks_uri": "https://sso.test/application/o/oj/jwks/"}
         with mock.patch("jwt.get_unverified_header", return_value={"alg": "RS256"}), \
              mock.patch("jwt.decode", side_effect=[payload, payload]) as decode_mock, \
-             mock.patch("jwt.PyJWKClient"):
+             mock.patch("account.oidc._get_signing_key", return_value="public-key"):
             claims = oidc._verify_id_token("id-token", SysOptions.oidc_config, endpoints,
                                            "n1", "https://sso.test/application/o/oj")
         self.assertEqual(claims["sub"], "s1")
@@ -1029,7 +1029,18 @@ class OIDCLoginTest(APITestCase):
                    "exp": 9999999999, "sub": "s1", "nonce": "n1"}
         endpoints = {"jwks_uri": "https://sso.test/application/o/oj/jwks/"}
         with mock.patch("jwt.get_unverified_header", return_value={"alg": "RS256"}), \
-             mock.patch("jwt.decode", return_value=payload):
+             mock.patch("jwt.decode", return_value=payload), \
+             mock.patch("account.oidc._get_signing_key", return_value="public-key"):
             with self.assertRaisesRegex(oidc.OIDCError, "issuer mismatch"):
                 oidc._verify_id_token("id-token", SysOptions.oidc_config, endpoints,
                                       "n1", "https://sso.test/application/o/oj")
+
+    def test_jwks_fetched_with_requests(self):
+        from account import oidc
+        response = mock.Mock()
+        response.json.return_value = {"keys": [{"kty": "RSA", "kid": "k1"}]}
+        jwk = mock.Mock(public_key_use="sig", key_id="k1", key="public-key")
+        with mock.patch("account.oidc.requests.get", return_value=response) as get_mock, \
+             mock.patch("jwt.PyJWKSet.from_dict", return_value=mock.Mock(keys=[jwk])):
+            self.assertEqual(oidc._get_signing_key("https://sso.test/jwks", "k1"), "public-key")
+        self.assertEqual(get_mock.call_args.kwargs["headers"]["User-Agent"], "OnlineJudge-OIDC/1.0")
