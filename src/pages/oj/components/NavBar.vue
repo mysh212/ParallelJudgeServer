@@ -128,6 +128,8 @@
 </script>
 
 <style lang="less" scoped>
+  @import (reference) '../../../styles/common.less';
+
   #header {
     min-width: 300px;
     position: fixed;
@@ -136,16 +138,22 @@
     height: auto;
     width: 100%;
     z-index: 1000;
-    background-color: #fff;
-    box-shadow: 0 1px 5px 0 rgba(0, 0, 0, 0.1);
+    background-color: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 4px 20px rgba(31, 45, 61, 0.08);
+
     .oj-menu {
-      background: #fdfdfd;
+      background: transparent;
     }
 
     .logo {
       margin-left: 2%;
       margin-right: 2%;
       font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      color: @oj-primary;
       float: left;
       line-height: 60px;
     }

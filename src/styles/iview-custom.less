@@ -1,3 +1,5 @@
+@import (reference) './common.less';
+
 table {
   width: 100% !important;
 }
@@ -10,8 +12,37 @@ table {
   border: none;
 }
 
+.ivu-card {
+  border: 1px solid @oj-border;
+  border-radius: 10px;
+  box-shadow: @oj-shadow;
+}
+
+.ivu-card-head {
+  border-bottom: 1px solid @oj-border;
+  padding: 14px 20px;
+}
+
+.ivu-card-body {
+  padding: 20px;
+}
+
+.ivu-btn {
+  border-radius: 6px;
+}
+
+.ivu-btn-circle, .ivu-btn-circle-outline {
+  border-radius: 32px;
+}
+
+.ivu-table th {
+  background-color: #f7f9fc;
+  color: #495060;
+  font-weight: 600;
+}
+
 .ivu-table td {
-  border-bottom-color: #dddddd;
+  border-bottom-color: #edf1f7;
 }
 
 .ivu-card-head {
@@ -28,13 +59,22 @@ table {
 }
 
 .ivu-table .ac {
-  background-color: #dff0d8;;
+  background-color: #dff0d8;
   color: #3c763d;
 }
 
 .ivu-table .wa {
   color: #a94442;
   background-color: #f2dede;
+}
+
+.ivu-tag {
+  border-radius: 4px;
+}
+
+.ivu-modal-content {
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgba(31, 45, 61, 0.18);
 }
 
 .ivu-modal-footer {

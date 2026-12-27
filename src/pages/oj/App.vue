@@ -88,11 +88,12 @@
 }
 
   .footer {
-    margin-top: 20px;
-    margin-bottom: 10px;
+    margin-top: 28px;
+    margin-bottom: 16px;
     text-align: center;
     font-size: small;
-	filter: blur(20px);
+    color: #7d8da3;
+    filter: blur(20px);
 	transition: 0.7s all;
   }
 

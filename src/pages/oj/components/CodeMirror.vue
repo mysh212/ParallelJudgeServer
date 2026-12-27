@@ -183,6 +183,11 @@
 <style>
   .CodeMirror {
     height: auto !important;
+    border: 1px solid #e6ecf5;
+    border-radius: 8px;
+  }
+  .CodeMirror-focused {
+    border-color: #2d8cf0;
   }
   .CodeMirror-scroll {
     min-height: 300px;

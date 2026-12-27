@@ -45,6 +45,7 @@
 
   .panel-title {
     .section-title;
+    color: @oj-text;
     padding: 5px 15px;
   }
 

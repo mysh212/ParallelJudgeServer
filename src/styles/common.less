@@ -1,5 +1,13 @@
+@oj-bg: #f3f6fb;
+@oj-text: #2c3e50;
+@oj-primary: #2d8cf0;
+@oj-border: #e6ecf5;
+@oj-shadow: 0 4px 20px rgba(31, 45, 61, 0.06);
+@oj-shadow-hover: 0 10px 30px rgba(31, 45, 61, 0.12);
+@oj-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
 html {
-  background-color: #eee;
+  background-color: @oj-bg;
 }
 
 body {
@@ -7,8 +15,14 @@ body {
   padding: 0;
   font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
-  background-color: #eee;
+  color: @oj-text;
+  background: radial-gradient(1100px 420px at 50% -140px, #e2eeff 0%, rgba(226, 238, 255, 0) 72%), @oj-bg;
+  background-attachment: fixed;
   min-width: 900px;
+}
+
+.content-app {
+  min-height: calc(100vh - 180px);
 }
 
 .flex-container {

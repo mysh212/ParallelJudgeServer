@@ -523,6 +523,8 @@
 </script>
 
 <style lang="less" scoped>
+  @import (reference) '../../../../styles/common.less';
+
   .card-title {
     margin-left: 8px;
   }
@@ -542,9 +544,9 @@
     margin-top: -50px;
     .title {
       font-size: 20px;
-      font-weight: 400;
+      font-weight: 500;
       margin: 25px 0 8px 0;
-      color: #3091f2;
+      color: @oj-primary;
       .copy {
         padding-left: 8px;
       }
@@ -566,8 +568,9 @@
       pre {
         flex: 1 1 auto;
         align-self: stretch;
-        border-style: solid;
-        background: transparent;
+        border: 1px solid @oj-border;
+        border-radius: 8px;
+        background: #f8fafd;
       }
     }
   }
