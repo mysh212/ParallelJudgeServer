@@ -180,7 +180,9 @@ def _get_signing_key(jwks_uri, kid):
     except Exception as e:
         logger.warning("OIDC JWKS fetch failed from %s: %s", jwks_uri, e)
         raise OIDCError("Failed to fetch OIDC JWKS")
-    keys = [k for k in jwk_set.keys if k.public_key_use in ("sig", None)]
+    keys = [k for k in jwk_set.keys
+            if getattr(k, "key_type", None) in ("RSA", "EC", "OKP")
+            and k.public_key_use in ("sig", None)]
     if kid:
         matches = [k for k in keys if k.key_id == kid]
         if not matches:
@@ -215,6 +217,8 @@ def _verify_id_token(id_token, config, endpoints, nonce, issuer):
         audiences = token_aud if isinstance(token_aud, list) else [token_aud]
         if audience not in audiences:
             raise OIDCError("OIDC ID token audience mismatch")
+        if len(audiences) > 1 and unverified.get("azp") != audience:
+            raise OIDCError("OIDC ID token authorized party mismatch")
         signing_key = _get_signing_key(jwks_uri, header.get("kid"))
         claims = jwt.decode(id_token, signing_key, algorithms=ALLOWED_ID_TOKEN_ALGORITHMS,
                             audience=audience, issuer=token_issuer, leeway=ID_TOKEN_LEEWAY,
@@ -231,8 +235,6 @@ def _verify_id_token(id_token, config, endpoints, nonce, issuer):
 
 def fetch_claims(config, token_data, endpoints, nonce, issuer):
     claims = {}
-    if token_data.get("id_token"):
-        claims.update(_verify_id_token(token_data["id_token"], config, endpoints, nonce, issuer))
     if endpoints["userinfo_endpoint"]:
         try:
             resp = requests.get(endpoints["userinfo_endpoint"],
@@ -246,6 +248,12 @@ def fetch_claims(config, token_data, endpoints, nonce, issuer):
         if not isinstance(info, dict):
             raise OIDCError("Invalid OIDC user info response")
         claims.update(info)
+    if token_data.get("id_token"):
+        # Verified ID token claims must take precedence over userinfo, especially for sub/email_verified.
+        id_claims = _verify_id_token(token_data["id_token"], config, endpoints, nonce, issuer)
+        if claims.get("sub") and str(claims["sub"]) != str(id_claims["sub"]):
+            raise OIDCError("OIDC subject mismatch between ID token and user info")
+        claims.update(id_claims)
     subject = str(claims.get(config["subject_claim"] or "sub") or "")
     if not subject or len(subject) > 512:
         raise OIDCError("OIDC provider did not return a valid subject identifier")

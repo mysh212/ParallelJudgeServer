@@ -947,9 +947,12 @@ class OIDCLoginTest(APITestCase):
 
     def test_invalid_state(self):
         self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
         resp = self.client.get(self.callback_url, data={"code": "code", "state": "wrong"})
         self.assertEqual(resp.status_code, 302)
         self.assertIn("oidc_error=Invalid+OIDC+state", resp["Location"])
+        # An unrelated bad callback must not cancel a login already in progress
+        self.assertEqual(self.client.session["oidc_auth"]["state"], state)
 
     def test_state_is_single_use(self):
         self.start_login()
@@ -1133,8 +1136,50 @@ class OIDCLoginTest(APITestCase):
         from account import oidc
         response = mock.Mock()
         response.json.return_value = {"keys": [{"kty": "RSA", "kid": "k1"}]}
-        jwk = mock.Mock(public_key_use="sig", key_id="k1", key="public-key")
+        jwk = mock.Mock(key_type="RSA", public_key_use="sig", key_id="k1", key="public-key")
         with mock.patch("account.oidc.requests.get", return_value=response) as get_mock, \
              mock.patch("jwt.PyJWKSet.from_dict", return_value=mock.Mock(keys=[jwk])):
             self.assertEqual(oidc._get_signing_key("https://sso.test/jwks", "k1"), "public-key")
         self.assertEqual(get_mock.call_args.kwargs["headers"]["User-Agent"], "OnlineJudge-OIDC/1.0")
+
+    def test_jwks_ignores_symmetric_keys(self):
+        from account import oidc
+        jwk = mock.Mock(key_type="oct", public_key_use="sig", key_id="k1", key=b"secret")
+        with mock.patch("account.oidc.requests.get", return_value=mock.Mock()), \
+             mock.patch("jwt.PyJWKSet.from_dict", return_value=mock.Mock(keys=[jwk])):
+            with self.assertRaisesRegex(oidc.OIDCError, "No matching OIDC signing key"):
+                oidc._get_signing_key("https://sso.test/jwks", "k1")
+
+    def test_id_token_requires_azp_for_multiple_audiences(self):
+        from account import oidc
+        payload = {"iss": "https://sso.test/application/o/oj", "aud": ["oj-client", "other-client"],
+                   "exp": 9999999999, "sub": "s1", "nonce": "n1"}
+        endpoints = {"jwks_uri": "https://sso.test/application/o/oj/jwks/"}
+        with mock.patch("jwt.get_unverified_header", return_value={"alg": "RS256"}), \
+             mock.patch("jwt.decode", return_value=payload), \
+             mock.patch("account.oidc._get_signing_key", return_value="public-key"):
+            with self.assertRaisesRegex(oidc.OIDCError, "authorized party mismatch"):
+                oidc._verify_id_token("id-token", SysOptions.oidc_config, endpoints,
+                                      "n1", "https://sso.test/application/o/oj")
+
+    def test_userinfo_cannot_override_id_token_subject(self):
+        from account import oidc
+        endpoints = {"userinfo_endpoint": "https://sso.test/userinfo"}
+        userinfo = mock.Mock()
+        userinfo.json.return_value = {"sub": "attacker-sub"}
+        with mock.patch("account.oidc.requests.get", return_value=userinfo), \
+             mock.patch("account.oidc._verify_id_token", return_value={"sub": "real-sub"}):
+            with self.assertRaisesRegex(oidc.OIDCError, "subject mismatch"):
+                oidc.fetch_claims(SysOptions.oidc_config,
+                                  {"access_token": "access", "id_token": "id"}, endpoints,
+                                  "n1", "https://sso.test")
+
+    def test_unlink_is_rate_limited(self):
+        user = self.create_user("alice", "password")
+        user.oidc_sub = "s-link"
+        user.save()
+        url = self.reverse("oidc_unlink_api")
+        for _ in range(11):
+            resp = self.client.post(url, data={"password": "wrong"})
+        self.assertFailed(resp, "Too many failed attempts, please try again later")
+        self.assertEqual(User.objects.get(id=user.id).oidc_sub, "s-link")

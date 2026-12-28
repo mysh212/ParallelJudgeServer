@@ -514,6 +514,9 @@ class OIDCLoginAPI(APIView):
 
 
 class OIDCUnlinkAPI(APIView):
+    max_failures = 10
+    failure_ttl = 10 * 60
+
     @validate_serializer(OIDCUnlinkSerializer)
     @login_required
     def post(self, request):
@@ -522,8 +525,17 @@ class OIDCUnlinkAPI(APIView):
             return self.error("SSO account is not linked")
         if not user.has_usable_password():
             return self.error("Please set a password before unlinking SSO")
+        key = f"{CacheKey.login_failures}:oidc-unlink:{user.id}:{request.ip}"
+        redis = get_redis()
+        with redis.pipeline() as pipe:
+            pipe.set(key, 0, ex=self.failure_ttl, nx=True)
+            pipe.incr(key)
+            failures = pipe.execute()[1]
+        if failures > self.max_failures:
+            return self.error("Too many failed attempts, please try again later")
         if not user.check_password(request.data["password"]):
             return self.error("Invalid password")
+        redis.delete(key)
         user.oidc_sub = None
         user.save(update_fields=["oidc_sub"])
         return self.success("Succeeded")
@@ -541,10 +553,13 @@ class OIDCCallbackAPI(View):
 
         code = request.GET.get("code")
         state = request.GET.get("state")
-        auth_state = request.session.pop(oidc.OIDC_SESSION_KEY, None)
+        auth_state = request.session.get(oidc.OIDC_SESSION_KEY)
         if (not isinstance(auth_state, dict) or not code or not state
-                or not secrets.compare_digest(state, auth_state.get("state", ""))
-                or time.time() - auth_state.get("created_at", 0) > oidc.STATE_TTL):
+                or not secrets.compare_digest(state, str(auth_state.get("state") or ""))):
+            return failed("Invalid OIDC state")
+        # Consume only after state matches so an unrelated cross-site request cannot cancel a login in progress
+        request.session.pop(oidc.OIDC_SESSION_KEY, None)
+        if time.time() - auth_state.get("created_at", 0) > oidc.STATE_TTL:
             return failed("Invalid OIDC state")
 
         link_user_id = auth_state.get("link_user_id")
