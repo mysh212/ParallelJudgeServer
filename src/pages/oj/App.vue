@@ -139,21 +139,14 @@
     color: #7d8da3;
     transition: scale 0.7s ease, filter 0.5s ease, font-weight 0.7s ease, color 0.3s ease, opacity 0.7s ease;
     scale: 95%;
-    opacity: 30%;
+    opacity: .3;
     filter: blur(2px);
   }
 
   .footer:hover {
     scale: 100%;
     filter: none;
-    opacity: 100%;
-  }
-  
-  #footer-text {
-    transition: filter 0.5s ease;
-  }
-
-  #footer-text:hover {
+    opacity: 1;
     color: #495060;
   }
 
