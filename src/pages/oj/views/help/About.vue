@@ -4,8 +4,9 @@
       <div slot="title">{{$t('m.Compiler')}} & {{$t('m.Judger')}}</div>
       <div class="content markdown-body">
         <ul>
-          <li v-for="lang in languages">{{lang.name}} ( {{lang.description}} )
-            <pre>{{lang.config.compile.compile_command}}</pre>
+          <li v-for="(lang, index) in languages" :key="lang.name + index">{{lang.name}} ( {{lang.description}} )
+            <pre v-if="lang.config.compile">{{lang.config.compile.compile_command}}</pre>
+            <pre v-else>No compilation required</pre>
           </li>
         </ul>
       </div>
