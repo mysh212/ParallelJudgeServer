@@ -1064,6 +1064,9 @@ class OIDCLoginTest(APITestCase):
         self.assertTrue(user.has_usable_password())
         self.assertTrue(user.check_password("newpassword"))
 
+        # Changing the password invalidates the old session, so log in again with it
+        self.assertTrue(self.client.login(username="ssouser", password="newpassword"))
+
         # Wrong password cannot unlink
         self.assertFailed(self.client.post(self.reverse("oidc_unlink_api"), data={"password": "wrong"}),
                           "Invalid password")
