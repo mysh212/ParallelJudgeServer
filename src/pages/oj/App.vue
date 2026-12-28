@@ -6,10 +6,17 @@
         <router-view></router-view>
       </transition>
       <div class="footer">
-        <p v-html="website.website_footer"></p>
-        <p>Powered by <a href="https://github.com/mysh212/ParallelJudgeServer">mysh212 X CITRC</a>
-          <span v-if="version">&nbsp; Version: {{ version }}</span>
-        </p>
+        <a href = 'https://citrc.tw/' target = '_blank'>
+          <div class = 'footer_logo'>
+            <img id = footer_logo max-height = '7vh' src = '../../assets/logo.png' alt = 'CJ' />
+          </div>
+        </a>
+        <span id = footer-text>
+          <p v-html="website.website_footer"></p>
+          <p>Powered by <a href="https://github.com/mysh212/ParallelJudgeServer">ysh X CITRC</a>
+            <span v-if="version">&nbsp; Version: {{ version }}</span>
+          </p>
+        </span>
       </div>
     </div>
     <BackTop></BackTop>
@@ -113,6 +120,16 @@
     padding: 0 2%;
   }
 }
+  // .footer_logo {
+  //   position: absolute;
+  //   left: 0px;
+  //   width: 100vw;
+  //   text-align: center;
+  // }
+  
+  #footer_logo {
+    max-height: 7vh;
+  }
 
   .footer {
     margin-top: 28px;
@@ -120,12 +137,23 @@
     text-align: center;
     font-size: small;
     color: #7d8da3;
-    filter: blur(20px);
-    transition: filter 0.5s ease, color 0.3s ease;
+    transition: scale 0.7s ease, filter 0.5s ease, font-weight 0.7s ease, color 0.3s ease, opacity 0.7s ease;
+    scale: 95%;
+    opacity: 30%;
+    filter: blur(2px);
   }
 
   .footer:hover {
+    scale: 100%;
     filter: none;
+    opacity: 100%;
+  }
+  
+  #footer-text {
+    transition: filter 0.5s ease;
+  }
+
+  #footer-text:hover {
     color: #495060;
   }
 
