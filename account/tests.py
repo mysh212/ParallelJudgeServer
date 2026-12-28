@@ -588,6 +588,37 @@ class AdminUserTest(APITestCase):
 
         self.assertTrue(self.regular_user.check_password("test"))
 
+    def test_edit_user_oidc_sub(self):
+        resp = self.client.put(self.url, data=dict(self.data, oidc_sub="s-admin"))
+        self.assertSuccess(resp)
+        self.assertTrue(resp.data["data"]["is_oidc_bound"])
+        self.assertEqual(User.objects.get(id=self.regular_user.id).oidc_sub, "s-admin")
+
+        resp = self.client.put(self.url, data=dict(self.data, oidc_sub=""))
+        self.assertSuccess(resp)
+        self.assertFalse(resp.data["data"]["is_oidc_bound"])
+        self.assertIsNone(User.objects.get(id=self.regular_user.id).oidc_sub)
+
+    def test_edit_user_unlink_oidc_without_password(self):
+        self.regular_user.set_unusable_password()
+        self.regular_user.oidc_sub = "s-nopass"
+        self.regular_user.save()
+        resp = self.client.put(self.url, data=dict(self.data, oidc_sub=""))
+        self.assertFailed(resp, "Please set a password before unlinking SSO")
+        self.assertEqual(User.objects.get(id=self.regular_user.id).oidc_sub, "s-nopass")
+
+        resp = self.client.put(self.url, data=dict(self.data, oidc_sub="", password="newpassword"))
+        self.assertSuccess(resp)
+        self.assertIsNone(User.objects.get(id=self.regular_user.id).oidc_sub)
+
+    def test_edit_user_duplicate_oidc_sub(self):
+        other = self.create_user("other", "password", login=False)
+        other.oidc_sub = "s-taken"
+        other.save()
+        resp = self.client.put(self.url, data=dict(self.data, oidc_sub="s-taken"))
+        self.assertFailed(resp, "SSO identity is already linked to another user")
+        self.assertIsNone(User.objects.get(id=self.regular_user.id).oidc_sub)
+
     def test_edit_user_without_own_email(self):
         User.objects.create(username="other", email="Same@qq.com")
         for old, new, error in ((None, None, None), ("same@qq.com", "same@qq.com", None), (None, "same@qq.com", "Email already exists"),
@@ -1010,6 +1041,36 @@ class OIDCLoginTest(APITestCase):
         self.assertIn("oidc_error=", resp["Location"])
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_sso_created_user_sets_password_and_unlinks(self):
+        config = dict(SysOptions.oidc_config, unknown_user_action="auto_create")
+        SysOptions.oidc_config = config
+        self.start_login()
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "s-new", "preferred_username": "ssouser"})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertTrue(resp["Location"].endswith("?oidc_login=success"))
+        user = User.objects.get(username="ssouser")
+        self.assertFalse(user.has_usable_password())
+
+        # Cannot unlink without a password
+        self.assertFailed(self.client.post(self.reverse("oidc_unlink_api"), data={"password": "anything"}),
+                          "Please set a password before unlinking SSO")
+
+        # Can set a password without an old password
+        change_url = self.reverse("user_change_password_api")
+        self.assertSuccess(self.client.post(change_url, data={"new_password": "newpassword"}))
+        user.refresh_from_db()
+        self.assertTrue(user.has_usable_password())
+        self.assertTrue(user.check_password("newpassword"))
+
+        # Wrong password cannot unlink
+        self.assertFailed(self.client.post(self.reverse("oidc_unlink_api"), data={"password": "wrong"}),
+                          "Invalid password")
+        self.assertSuccess(self.client.post(self.reverse("oidc_unlink_api"), data={"password": "newpassword"}))
+        user.refresh_from_db()
+        self.assertIsNone(user.oidc_sub)
+
     def test_id_token_issuer_trailing_slash(self):
         from account import oidc
         payload = {"iss": "https://sso.test/application/o/oj/", "aud": "oj-client",
@@ -1029,7 +1090,7 @@ class OIDCLoginTest(APITestCase):
         url = self.client.get(self.login_url, data={"link": "1"})
         self.assertSuccess(url)
         state = self.client.session["oidc_auth"]["state"]
-        self.assertEqual(self.client.session["oidc_auth"]["link_user_id"], self.client.session["_auth_user_id"])
+        self.assertEqual(str(self.client.session["oidc_auth"]["link_user_id"]), self.client.session["_auth_user_id"])
         post_mock, get_mock = self.mock_idp({"sub": "s-link", "preferred_username": "other"})
         with post_mock, get_mock:
             resp = self.client.get(self.callback_url, data={"code": "code", "state": state})

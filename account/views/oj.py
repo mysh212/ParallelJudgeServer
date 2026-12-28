@@ -34,7 +34,8 @@ from ..models import User, UserProfile, AdminType
 from ..serializers import (ApplyResetPasswordSerializer, ResetPasswordSerializer,
                            UserChangePasswordSerializer, UserLoginSerializer,
                            UserRegisterSerializer, UsernameOrEmailCheckSerializer,
-                           RankInfoSerializer, UserChangeEmailSerializer, SSOSerializer)
+                           RankInfoSerializer, UserChangeEmailSerializer, SSOSerializer,
+                           OIDCUnlinkSerializer)
 from ..serializers import (TwoFactorAuthCodeSerializer, UserProfileSerializer,
                            EditUserProfileSerializer, ImageUploadForm)
 from ..tasks import send_email_async
@@ -320,19 +321,19 @@ class UserChangePasswordAPI(APIView):
         User change password api
         """
         data = request.data
-        username = request.user.username
-        user = auth.authenticate(username=username, password=data["old_password"])
-        if user:
-            if user.two_factor_auth:
-                if "tfa_code" not in data:
-                    return self.error("tfa_required")
-                if not OtpAuth(user.tfa_token).valid_totp(data["tfa_code"]):
-                    return self.error("Invalid two factor verification code")
-            user.set_password(data["new_password"])
-            user.save()
-            return self.success("Succeeded")
-        else:
-            return self.error("Invalid old password")
+        user = request.user
+        if user.has_usable_password():
+            user = auth.authenticate(username=user.username, password=data.get("old_password", ""))
+            if not user:
+                return self.error("Invalid old password")
+        if user.two_factor_auth:
+            if "tfa_code" not in data:
+                return self.error("tfa_required")
+            if not OtpAuth(user.tfa_token).valid_totp(data["tfa_code"]):
+                return self.error("Invalid two factor verification code")
+        user.set_password(data["new_password"])
+        user.save()
+        return self.success("Succeeded")
 
 
 class ApplyResetPasswordAPI(APIView):
@@ -510,6 +511,22 @@ class OIDCLoginAPI(APIView):
         except oidc.OIDCError as e:
             return self.error(str(e))
         return self.success({"url": url})
+
+
+class OIDCUnlinkAPI(APIView):
+    @validate_serializer(OIDCUnlinkSerializer)
+    @login_required
+    def post(self, request):
+        user = request.user
+        if not user.oidc_sub:
+            return self.error("SSO account is not linked")
+        if not user.has_usable_password():
+            return self.error("Please set a password before unlinking SSO")
+        if not user.check_password(request.data["password"]):
+            return self.error("Invalid password")
+        user.oidc_sub = None
+        user.save(update_fields=["oidc_sub"])
+        return self.success("Succeeded")
 
 
 class OIDCCallbackAPI(View):

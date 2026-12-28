@@ -60,6 +60,12 @@ class UserAdminAPI(APIView):
             return self.error("User does not exist")
         if User.objects.filter(username__iexact=data["username"]).exclude(id=user.id).exists():
             return self.error("Username already exists")
+        oidc_sub = (data.get("oidc_sub") or "").strip() or None
+        if oidc_sub and User.objects.filter(oidc_sub=oidc_sub).exclude(id=user.id).exists():
+            return self.error("SSO identity is already linked to another user")
+        if ("oidc_sub" in data and not oidc_sub and user.oidc_sub and
+                not user.has_usable_password() and not data.get("password")):
+            return self.error("Please set a password before unlinking SSO")
         email = (data["email"] or "").lower() or None
         # imported users may have the same address or a wrong one, it must be possible to edit them nevertheless
         if email and email != (user.email or "").lower():
@@ -73,6 +79,8 @@ class UserAdminAPI(APIView):
         pre_username = user.username
         user.username = data["username"].lower()
         user.email = email
+        if "oidc_sub" in data:
+            user.oidc_sub = oidc_sub
         user.admin_type = data["admin_type"]
         user.is_disabled = data["is_disabled"]
 

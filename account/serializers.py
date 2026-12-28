@@ -24,9 +24,14 @@ class UserRegisterSerializer(serializers.Serializer):
 
 
 class UserChangePasswordSerializer(serializers.Serializer):
-    old_password = serializers.CharField()
+    # SSO-created accounts start with an unusable password and set one without an old password
+    old_password = serializers.CharField(required=False, allow_blank=True)
     new_password = serializers.CharField(min_length=6)
     tfa_code = serializers.CharField(required=False, allow_blank=True)
+
+
+class OIDCUnlinkSerializer(serializers.Serializer):
+    password = serializers.CharField()
 
 
 class UserChangeEmailSerializer(serializers.Serializer):
@@ -50,26 +55,40 @@ class ImportUserSeralizer(serializers.Serializer):
 
 class UserAdminSerializer(serializers.ModelSerializer):
     real_name = serializers.SerializerMethodField()
+    is_oidc_bound = serializers.SerializerMethodField()
+    has_usable_password = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ["id", "username", "email", "admin_type", "problem_permission", "real_name",
-                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled"]
+                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled",
+                  "oidc_sub", "is_oidc_bound", "has_usable_password"]
 
     def get_real_name(self, obj):
         return obj.userprofile.real_name
 
+    def get_is_oidc_bound(self, obj):
+        return bool(obj.oidc_sub)
+
+    def get_has_usable_password(self, obj):
+        return obj.has_usable_password()
+
 
 class UserSerializer(serializers.ModelSerializer):
     is_oidc_bound = serializers.SerializerMethodField()
+    has_usable_password = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ["id", "username", "email", "admin_type", "problem_permission",
-                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled", "is_oidc_bound"]
+                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled",
+                  "is_oidc_bound", "has_usable_password"]
 
     def get_is_oidc_bound(self, obj):
         return bool(obj.oidc_sub)
+
+    def get_has_usable_password(self, obj):
+        return obj.has_usable_password()
 
 
 class PublicUserSerializer(serializers.ModelSerializer):
@@ -120,6 +139,7 @@ class EditUserSerializer(serializers.Serializer):
     admin_type = serializers.ChoiceField(choices=(AdminType.REGULAR_USER, AdminType.ADMIN, AdminType.SUPER_ADMIN))
     problem_permission = serializers.ChoiceField(choices=(ProblemPermission.NONE, ProblemPermission.OWN,
                                                           ProblemPermission.ALL))
+    oidc_sub = serializers.CharField(max_length=512, allow_blank=True, allow_null=True, required=False)
     open_api = serializers.BooleanField()
     two_factor_auth = serializers.BooleanField()
     is_disabled = serializers.BooleanField()
