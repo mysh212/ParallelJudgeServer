@@ -200,6 +200,11 @@ export const m = {
   SSO_Link_Desc: '绑定 OIDC/SSO 身份后，下次可以直接使用 SSO 登录。绑定不会授予管理员权限。',
   Link_SSO: '绑定 SSO 账号',
   SSO_Link_Success: 'SSO 账号绑定成功',
+  SSO_Set_Password_Hint: '此账号由 SSO 创建，设置密码后即可使用密码登录并解除 SSO 绑定。',
+  SSO_Current_Password: '当前密码',
+  SSO_Unlink_Need_Password: '请先在上方设置密码，再解除 SSO 绑定。',
+  Unlink_SSO: '解除 SSO 绑定',
+  SSO_Unlink_Success: 'SSO 账号已解除绑定',
   Welcome_back: '欢迎回来',
   // OIRank.vue
   OI_Ranklist: 'OI 排名',

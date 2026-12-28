@@ -31,6 +31,11 @@ export const m = {
   Problem_Permission: '試題權限',
   Two_Factor_Auth: '兩步驟驗證',
   Is_Disabled: '是否禁用',
+  User_SSO_Status: 'SSO 綁定',
+  User_SSO_Bound: '已綁定',
+  User_SSO_Unbound: '未綁定',
+  User_SSO_Unlink: '解除綁定',
+  User_SSO_No_Password_Warn: '此使用者未設定密碼，解除 SSO 綁定前請先設定密碼。',
   // Announcement.vue
   General_Announcement: '公告',
   Announcement_Title: '標題',

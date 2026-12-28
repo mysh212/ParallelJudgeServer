@@ -31,6 +31,11 @@ export const m = {
   Problem_Permission: 'Problem Permission',
   Two_Factor_Auth: 'Two Factor Auth',
   Is_Disabled: 'Is Disabled',
+  User_SSO_Status: 'SSO Binding',
+  User_SSO_Bound: 'Linked',
+  User_SSO_Unbound: 'Not linked',
+  User_SSO_Unlink: 'Unlink SSO',
+  User_SSO_No_Password_Warn: 'This user has no password; set one before unlinking SSO.',
   // Announcement.vue
   General_Announcement: 'Announcement',
   Announcement_Title: 'Title',

@@ -31,6 +31,11 @@ export const m = {
   Problem_Permission: '问题权限',
   Two_Factor_Auth: '双因素认证',
   Is_Disabled: '是否禁用',
+  User_SSO_Status: 'SSO 绑定',
+  User_SSO_Bound: '已绑定',
+  User_SSO_Unbound: '未绑定',
+  User_SSO_Unlink: '解除绑定',
+  User_SSO_No_Password_Warn: '该用户未设置密码，解除 SSO 绑定前请先设置密码。',
   // Announcement.vue
   General_Announcement: '公告',
   Announcement_Title: '标题',

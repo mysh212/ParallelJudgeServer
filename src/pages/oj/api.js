@@ -34,6 +34,11 @@ export default {
       params: link ? {link: 1} : {}
     })
   },
+  unlinkSSO (password) {
+    return ajax('oidc/unlink', 'post', {
+      data: {password}
+    })
+  },
   checkUsernameOrEmail (username, email) {
     return ajax('check_username_or_email', 'post', {
       data: {

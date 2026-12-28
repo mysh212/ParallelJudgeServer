@@ -3,8 +3,9 @@
     <div class="flex-container">
       <div class="left">
         <p class="section-title">{{$t('m.ChangePassword')}}</p>
+        <Alert v-if="!user.has_usable_password" type="info" showIcon class="setting-content">{{$t('m.SSO_Set_Password_Hint')}}</Alert>
         <Form class="setting-content" ref="formPassword" :model="formPassword" :rules="rulePassword">
-          <FormItem label="Old Password" prop="old_password">
+          <FormItem v-if="user.has_usable_password" label="Old Password" prop="old_password">
             <Input v-model="formPassword.old_password" type="password"/>
           </FormItem>
           <FormItem label="New Password" prop="new_password">
@@ -52,10 +53,15 @@
           <Alert v-if="user.is_oidc_bound" type="success" showIcon>{{$t('m.SSO_Linked')}}</Alert>
           <Alert v-else type="info" showIcon>{{$t('m.SSO_Not_Linked')}}</Alert>
           <p class="sso-desc">{{$t('m.SSO_Link_Desc')}}</p>
-          <Button type="primary" :loading="loading.btnSSO" @click="linkSSO">{{$t('m.Link_SSO')}}</Button>
+          <Button v-if="!user.is_oidc_bound" type="primary" :loading="loading.btnSSO" @click="linkSSO">{{$t('m.Link_SSO')}}</Button>
+          <template v-else-if="user.has_usable_password">
+            <Input v-model="formUnlink.password" type="password"
+                   :placeholder="$t('m.SSO_Current_Password')" style="width: 250px"/>
+            <Button type="error" :loading="loading.btnUnlinkSSO" @click="unlinkSSO">{{$t('m.Unlink_SSO')}}</Button>
+          </template>
+          <p v-else class="sso-desc">{{$t('m.SSO_Unlink_Need_Password')}}</p>
         </div>
       </div>
-    </div>
     </div>
   </div>
 </template>
@@ -70,28 +76,12 @@
     data () {
       const oldPasswordCheck = [{required: true, trigger: 'blur'}]
       const tfaCheck = [{required: true, trigger: 'change'}]
-      const CheckAgainPassword = (rule, value, callback) => {
-        if (value !== this.formPassword.new_password) {
-          callback(new Error('password does not match'))
-        }
-        callback()
-      }
-      const CheckNewPassword = (rule, value, callback) => {
-        if (this.formPassword.old_password !== '') {
-          if (this.formPassword.old_password === this.formPassword.new_password) {
-            callback(new Error('The new password doesn\'t change'))
-          } else {
-            // 对第二个密码框再次验证
-            this.$refs.formPassword.validateField('again_password')
-          }
-        }
-        callback()
-      }
       return {
         loading: {
           btnPassword: false,
           btnEmail: false,
-          btnSSO: false
+          btnSSO: false,
+          btnUnlinkSSO: false
         },
         visible: {
           passwordAlert: false,
@@ -110,16 +100,8 @@
           old_email: '',
           new_email: ''
         },
-        rulePassword: {
-          old_password: oldPasswordCheck,
-          new_password: [
-            {required: true, trigger: 'blur', min: 6, max: 20},
-            {validator: CheckNewPassword, trigger: 'blur'}
-          ],
-          again_password: [
-            {required: true, validator: CheckAgainPassword, trigger: 'change'}
-          ],
-          tfa_code: tfaCheck
+        formUnlink: {
+          password: ''
         },
         ruleEmail: {
           password: oldPasswordCheck,
@@ -132,6 +114,32 @@
       ...mapState(['website']),
       user () {
         return this.$store.getters.user
+      },
+      rulePassword () {
+        const CheckAgainPassword = (rule, value, callback) => {
+          if (value !== this.formPassword.new_password) {
+            callback(new Error('password does not match'))
+          }
+          callback()
+        }
+        const CheckNewPassword = (rule, value, callback) => {
+          if (this.formPassword.old_password && this.formPassword.old_password === value) {
+            callback(new Error('The new password doesn\'t change'))
+          } else {
+            this.$refs.formPassword.validateField('again_password')
+          }
+          callback()
+        }
+        const rules = {
+          new_password: [{required: true, trigger: 'blur', min: 6, max: 20}],
+          again_password: [{required: true, validator: CheckAgainPassword, trigger: 'change'}],
+          tfa_code: [{required: true, trigger: 'change'}]
+        }
+        if (this.user.has_usable_password) {
+          rules.old_password = [{required: true, trigger: 'blur'}]
+          rules.new_password.push({validator: CheckNewPassword, trigger: 'blur'})
+        }
+        return rules
       }
     },
     watch: {
@@ -195,6 +203,21 @@
           window.location.href = res.data.data.url
         }).catch(() => {
           this.loading.btnSSO = false
+        })
+      },
+      unlinkSSO () {
+        if (!this.formUnlink.password) {
+          this.$warning(this.$i18n.t('m.SSO_Current_Password'))
+          return
+        }
+        this.loading.btnUnlinkSSO = true
+        api.unlinkSSO(this.formUnlink.password).then(() => {
+          this.loading.btnUnlinkSSO = false
+          this.formUnlink.password = ''
+          this.$success(this.$i18n.t('m.SSO_Unlink_Success'))
+          this.$store.dispatch('getProfile')
+        }).catch(() => {
+          this.loading.btnUnlinkSSO = false
         })
       }
     }

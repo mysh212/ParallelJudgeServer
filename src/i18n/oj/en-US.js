@@ -200,6 +200,11 @@ export const m = {
   SSO_Link_Desc: 'Link your OIDC/SSO identity so you can sign in with SSO next time. This does not grant admin privileges.',
   Link_SSO: 'Link SSO Account',
   SSO_Link_Success: 'SSO account linked successfully',
+  SSO_Set_Password_Hint: 'This account was created via SSO. Set a password here to enable password login and SSO unlinking.',
+  SSO_Current_Password: 'Current password',
+  SSO_Unlink_Need_Password: 'Set a password above before unlinking SSO.',
+  Unlink_SSO: 'Unlink SSO',
+  SSO_Unlink_Success: 'SSO account unlinked successfully',
   Welcome_back: 'Welcome back to OJ',
   // OIRank.vue
   OI_Ranklist: 'OI Ranklist',

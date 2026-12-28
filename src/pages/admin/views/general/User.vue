@@ -43,6 +43,13 @@
 
         <el-table-column prop="email" label="Email"></el-table-column>
 
+        <el-table-column :label="$t('m.User_SSO_Status')" width="120">
+          <template slot-scope="{row}">
+            <el-tag v-if="row.is_oidc_bound" type="success">{{$t('m.User_SSO_Bound')}}</el-tag>
+            <el-tag v-else type="info">{{$t('m.User_SSO_Unbound')}}</el-tag>
+          </template>
+        </el-table-column>
+
         <el-table-column prop="admin_type" label="User Type">
           <template slot-scope="scope">
             {{ scope.row.admin_type }}
@@ -238,6 +245,19 @@
               <el-switch
                 v-model="user.is_disabled">
               </el-switch>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="20">
+          <el-col :span="24">
+            <el-form-item :label="$t('m.User_SSO_Status')">
+              <div v-if="user.oidc_sub">
+                <el-tag type="success">{{$t('m.User_SSO_Bound')}}</el-tag>
+                <span class="sso-sub">{{user.oidc_sub}}</span>
+                <el-button type="warning" size="mini" @click="user.oidc_sub = ''">{{$t('m.User_SSO_Unlink')}}</el-button>
+                <span v-if="!user.has_usable_password" class="sso-warn">{{$t('m.User_SSO_No_Password_Warn')}}</span>
+              </div>
+              <el-tag v-else type="info">{{$t('m.User_SSO_Unbound')}}</el-tag>
             </el-form-item>
           </el-col>
         </el-row>
@@ -438,5 +458,18 @@
       margin: 0;
       text-align: left;
     }
+  }
+
+  .sso-sub {
+    margin-left: 8px;
+    color: #909399;
+    font-size: 12px;
+    word-break: break-all;
+  }
+
+  .sso-warn {
+    margin-left: 10px;
+    color: #e6a23c;
+    font-size: 12px;
   }
 </style>
