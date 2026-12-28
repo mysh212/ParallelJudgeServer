@@ -115,7 +115,7 @@ def _b64url(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
-def build_authorization_url(request, config):
+def build_authorization_url(request, config, link_user_id=None):
     endpoints = get_endpoints(config)
     if not endpoints["authorization_endpoint"]:
         raise OIDCError("OIDC authorization endpoint is not configured")
@@ -129,6 +129,7 @@ def build_authorization_url(request, config):
         "nonce": nonce,
         "verifier": verifier,
         "created_at": time.time(),
+        "link_user_id": link_user_id,
         # Keep the claim and policy settings stable for the whole login flow
         "config": {key: config.get(key, "") for key in
                    ("issuer", "subject_claim", "username_claim", "email_claim", "unknown_user_action")},
@@ -261,11 +262,34 @@ def _email_verified(claims):
     return value is True or (isinstance(value, str) and value.lower() == "true")
 
 
-def _find_or_create_user(config, claims):
+def get_subject(config, claims):
     subject_claim = config.get("subject_claim") or "sub"
+    return str(claims.get(subject_claim) or "")
+
+
+def link_user(config, claims, user_id):
+    subject = get_subject(config, claims)
+    owner = User.objects.filter(oidc_sub=subject).first()
+    if owner is not None and owner.id != user_id:
+        raise OIDCError("This SSO account is already linked to another user")
+    try:
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(id=user_id)
+            # Re-check inside the transaction so two users cannot link the same subject.
+            owner = User.objects.filter(oidc_sub=subject).exclude(id=user_id).first()
+            if owner is not None:
+                raise OIDCError("This SSO account is already linked to another user")
+            user.oidc_sub = subject
+            user.save(update_fields=["oidc_sub"])
+            return user
+    except User.DoesNotExist:
+        raise OIDCError("User does not exist")
+
+
+def _find_or_create_user(config, claims):
     username_claim = config.get("username_claim") or "preferred_username"
     email_claim = config.get("email_claim") or "email"
-    subject = str(claims.get(subject_claim) or "")
+    subject = get_subject(config, claims)
     claim_username = claims.get(username_claim)
     claim_email = claims.get(email_claim)
 
@@ -313,7 +337,7 @@ def _find_or_create_user(config, claims):
     raise OIDCError("Could not create an account, please try again")
 
 
-def complete_login(request, code, auth):
+def _complete_auth(code, auth):
     config = get_config()
     snapshot = auth.get("config") or {}
     if snapshot and snapshot.get("issuer", "") != (config.get("issuer") or "").strip():
@@ -323,4 +347,14 @@ def complete_login(request, code, auth):
         raise OIDCError("OIDC token endpoint is not configured")
     token_data = exchange_code(config, code, auth["verifier"], endpoints)
     claims = fetch_claims(config, token_data, endpoints, auth["nonce"], snapshot.get("issuer", ""))
-    return _find_or_create_user(snapshot or config, claims)
+    return snapshot or config, claims
+
+
+def complete_login(request, code, auth):
+    config, claims = _complete_auth(code, auth)
+    return _find_or_create_user(config, claims)
+
+
+def complete_link(request, code, auth):
+    config, claims = _complete_auth(code, auth)
+    return link_user(config, claims, auth["link_user_id"])

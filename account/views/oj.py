@@ -6,7 +6,7 @@ import secrets
 import time
 from datetime import timedelta
 from importlib import import_module
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus
 
 import qrcode
 from django.conf import settings
@@ -501,8 +501,12 @@ class OIDCLoginAPI(APIView):
     def get(self, request):
         if not oidc.is_enabled():
             return self.error("OIDC login is not enabled")
+        link = request.GET.get("link") == "1"
+        if link and not request.user.is_authenticated:
+            return self.error("Please login first")
         try:
-            url = oidc.build_authorization_url(request, oidc.get_config())
+            url = oidc.build_authorization_url(request, oidc.get_config(),
+                                               link_user_id=request.user.id if link else None)
         except oidc.OIDCError as e:
             return self.error(str(e))
         return self.success({"url": url})
@@ -513,7 +517,7 @@ class OIDCCallbackAPI(View):
         home = SysOptions.website_base_url.rstrip("/") + "/"
 
         def failed(message):
-            return redirect(home + "?oidc_error=" + quote(message))
+            return redirect(home + '?oidc_error=' + quote_plus(message))
 
         if not oidc.is_enabled():
             return failed("OIDC login is not enabled")
@@ -526,8 +530,15 @@ class OIDCCallbackAPI(View):
                 or time.time() - auth_state.get("created_at", 0) > oidc.STATE_TTL):
             return failed("Invalid OIDC state")
 
+        link_user_id = auth_state.get("link_user_id")
+        if link_user_id and (not request.user.is_authenticated or request.user.id != link_user_id):
+            return failed("Please login first")
+
         try:
-            user = oidc.complete_login(request, code, auth_state)
+            if link_user_id:
+                user = oidc.complete_link(request, code, auth_state)
+            else:
+                user = oidc.complete_login(request, code, auth_state)
         except oidc.OIDCError as e:
             return failed(str(e))
         except Exception:
@@ -537,4 +548,5 @@ class OIDCCallbackAPI(View):
             return failed("Your account has been disabled")
 
         auth.login(request, user)
-        return redirect(home + "?oidc_login=success")
+        success = "linked" if link_user_id else "success"
+        return redirect(home + "?oidc_login=" + success)

@@ -1023,6 +1023,36 @@ class OIDCLoginTest(APITestCase):
         self.assertEqual(claims["sub"], "s1")
         self.assertEqual(decode_mock.call_args.kwargs["issuer"], payload["iss"])
 
+    def test_link_existing_account(self):
+        self.create_user("alice", "password")
+        SysOptions.oidc_config = dict(SysOptions.oidc_config, unknown_user_action="reject")
+        url = self.client.get(self.login_url, data={"link": "1"})
+        self.assertSuccess(url)
+        state = self.client.session["oidc_auth"]["state"]
+        self.assertEqual(self.client.session["oidc_auth"]["link_user_id"], self.client.session["_auth_user_id"])
+        post_mock, get_mock = self.mock_idp({"sub": "s-link", "preferred_username": "other"})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertTrue(resp["Location"].endswith("?oidc_login=linked"))
+        user = User.objects.get(username="alice")
+        self.assertEqual(user.oidc_sub, "s-link")
+
+    def test_link_rejects_subject_already_bound(self):
+        owner = self.create_user("owner", "password", login=False)
+        owner.oidc_sub = "s-link"
+        owner.save()
+        self.create_user("alice", "password")
+        self.client.get(self.login_url, data={"link": "1"})
+        state = self.client.session["oidc_auth"]["state"]
+        post_mock, get_mock = self.mock_idp({"sub": "s-link"})
+        with post_mock, get_mock:
+            resp = self.client.get(self.callback_url, data={"code": "code", "state": state})
+        self.assertIn("oidc_error=", resp["Location"])
+        self.assertIsNone(User.objects.get(username="alice").oidc_sub)
+
+    def test_link_requires_logged_in_user(self):
+        self.assertFailed(self.client.get(self.login_url, data={"link": "1"}), "Please login first")
+
     def test_id_token_rejects_other_issuer(self):
         from account import oidc
         payload = {"iss": "https://evil.test/application/o/oj/", "aud": "oj-client",

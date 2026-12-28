@@ -61,10 +61,15 @@ class UserAdminSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    is_oidc_bound = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = ["id", "username", "email", "admin_type", "problem_permission",
-                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled"]
+                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled", "is_oidc_bound"]
+
+    def get_is_oidc_bound(self, obj):
+        return bool(obj.oidc_sub)
 
 
 class PublicUserSerializer(serializers.ModelSerializer):
