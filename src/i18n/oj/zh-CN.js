@@ -194,6 +194,12 @@ export const m = {
   Forget_Password: '忘记密码',
   UserLogin: '登录',
   OIDC_Login: '使用 SSO 登录',
+  SSO_Account: 'SSO 账号绑定',
+  SSO_Linked: '此账号已绑定 SSO 身份',
+  SSO_Not_Linked: '尚未绑定 SSO 身份',
+  SSO_Link_Desc: '绑定 OIDC/SSO 身份后，下次可以直接使用 SSO 登录。绑定不会授予管理员权限。',
+  Link_SSO: '绑定 SSO 账号',
+  SSO_Link_Success: 'SSO 账号绑定成功',
   Welcome_back: '欢迎回来',
   // OIRank.vue
   OI_Ranklist: 'OI 排名',

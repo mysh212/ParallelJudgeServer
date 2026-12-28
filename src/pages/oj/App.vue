@@ -44,18 +44,18 @@
       ...mapActions(['getWebsiteConfig', 'changeDomTitle', 'getProfile']),
       handleOIDCCallback () {
         let error = null
-        let success = false
+        let loginState = null
         const kept = []
         window.location.search.slice(1).split('&').forEach(part => {
           if (part.startsWith('oidc_error=')) {
             error = decodeURIComponent(part.slice('oidc_error='.length).replace(/\+/g, ' '))
           } else if (part.startsWith('oidc_login=')) {
-            success = part.slice('oidc_login='.length) === 'success'
+            loginState = part.slice('oidc_login='.length)
           } else if (part) {
             kept.push(part)
           }
         })
-        if (error === null && !success) {
+        if (error === null && loginState === null) {
           return
         }
         const query = kept.join('&')
@@ -64,7 +64,8 @@
           this.$error(error)
         } else {
           this.getProfile()
-          this.$success(this.$i18n.t('m.Welcome_back'))
+          const msg = loginState === 'linked' ? this.$i18n.t('m.SSO_Link_Success') : this.$i18n.t('m.Welcome_back')
+          this.$success(msg)
         }
       }
     },

@@ -194,6 +194,12 @@ export const m = {
   Forget_Password: 'Forget Password',
   UserLogin: 'Login',
   OIDC_Login: 'Login with SSO (OIDC)',
+  SSO_Account: 'SSO Account',
+  SSO_Linked: 'An SSO account is linked to this account',
+  SSO_Not_Linked: 'No SSO account is linked yet',
+  SSO_Link_Desc: 'Link your OIDC/SSO identity so you can sign in with SSO next time. This does not grant admin privileges.',
+  Link_SSO: 'Link SSO Account',
+  SSO_Link_Success: 'SSO account linked successfully',
   Welcome_back: 'Welcome back to OJ',
   // OIRank.vue
   OI_Ranklist: 'OI Ranklist',

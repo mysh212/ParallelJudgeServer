@@ -44,11 +44,25 @@
         </Form>
       </div>
     </div>
+
+    <div class="flex-container sso-setting" v-if="website.oidc_enabled">
+      <div class="left">
+        <p class="section-title">{{$t('m.SSO_Account')}}</p>
+        <div class="setting-content">
+          <Alert v-if="user.is_oidc_bound" type="success" showIcon>{{$t('m.SSO_Linked')}}</Alert>
+          <Alert v-else type="info" showIcon>{{$t('m.SSO_Not_Linked')}}</Alert>
+          <p class="sso-desc">{{$t('m.SSO_Link_Desc')}}</p>
+          <Button type="primary" :loading="loading.btnSSO" @click="linkSSO">{{$t('m.Link_SSO')}}</Button>
+        </div>
+      </div>
+    </div>
+    </div>
   </div>
 </template>
 
 <script>
   import api from '@oj/api'
+  import { mapState } from 'vuex'
   import { FormMixin } from '@oj/components/mixins'
 
   export default {
@@ -76,7 +90,8 @@
       return {
         loading: {
           btnPassword: false,
-          btnEmail: false
+          btnEmail: false,
+          btnSSO: false
         },
         visible: {
           passwordAlert: false,
@@ -111,6 +126,12 @@
           new_email: [{required: true, type: 'email', trigger: 'change'}],
           tfa_code: tfaCheck
         }
+      }
+    },
+    computed: {
+      ...mapState(['website']),
+      user () {
+        return this.$store.getters.user
       }
     },
     watch: {
@@ -167,6 +188,14 @@
             }
           })
         })
+      },
+      linkSSO () {
+        this.loading.btnSSO = true
+        api.getOIDCLoginURL(true).then(res => {
+          window.location.href = res.data.data.url
+        }).catch(() => {
+          this.loading.btnSSO = false
+        })
       }
     }
   }
@@ -188,6 +217,13 @@
       flex: 1 0;
       width: 250px;
     }
+  }
+  .sso-setting {
+    margin-top: 20px;
+  }
+  .sso-desc {
+    margin: 10px 0 16px;
+    color: #80848f;
   }
 </style>
 

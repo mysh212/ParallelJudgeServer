@@ -194,6 +194,12 @@ export const m = {
   Forget_Password: '忘記密碼',
   UserLogin: '登入',
   OIDC_Login: '使用 SSO 登入',
+  SSO_Account: 'SSO 帳號綁定',
+  SSO_Linked: '此帳號已綁定 SSO 身分',
+  SSO_Not_Linked: '尚未綁定 SSO 身分',
+  SSO_Link_Desc: '綁定 OIDC/SSO 身分後，下次可以直接使用 SSO 登入。綁定不會授予管理員權限。',
+  Link_SSO: '綁定 SSO 帳號',
+  SSO_Link_Success: 'SSO 帳號綁定成功',
   Welcome_back: '歡迎回來',
   // OIRank.vue
   OI_Ranklist: 'OI 排名',
