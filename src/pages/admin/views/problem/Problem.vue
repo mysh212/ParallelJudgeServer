@@ -347,7 +347,7 @@
           languages: [],
           template: {},
           samples: [{input: '', output: ''}],
-          checker: 'default',
+          checker: 'wcmp',
           spj: false,
           spj_language: '',
           spj_code: '',
