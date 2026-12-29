@@ -2,8 +2,11 @@ import random
 from django.db.models import Q, Count
 from utils.api import APIView
 from account.decorators import check_contest_permission
-from ..models import ProblemTag, Problem, ProblemRuleType
-from ..serializers import ProblemSerializer, TagSerializer, ProblemSafeSerializer
+from ..models import (ProblemTag, Problem, ProblemRuleType, ProblemList, ProblemListFolder,
+                      ProblemListProblem)
+from ..serializers import (ProblemSerializer, TagSerializer, ProblemSafeSerializer,
+                           ProblemListSerializer, ProblemListFolderSerializer)
+from ..utils import get_user_problem_status
 from contest.models import ContestRuleType
 
 
@@ -81,6 +84,58 @@ class ProblemAPI(APIView):
         data = self.paginate_data(request, problems, ProblemSerializer)
         self._add_problem_status(request, data)
         return self.success(data)
+
+
+class ProblemListAPI(APIView):
+    def get(self, request):
+        qs = ProblemList.objects.filter(visible=True).select_related("created_by", "folder")
+        status, solved = get_user_problem_status(request.user)
+
+        list_id = request.GET.get("id")
+        if list_id:
+            try:
+                problem_list = qs.filter(Q(folder__isnull=True) | Q(folder__visible=True)).get(id=list_id)
+            except (ProblemList.DoesNotExist, ValueError):
+                return self.error("Problem list does not exist")
+            items = ProblemListProblem.objects.filter(problem_list=problem_list).select_related("problem")
+            problems = [item.problem for item in items
+                        if item.problem.visible and item.problem.contest_id is None]
+            context = {"totals": {problem_list.id: len(problems)}}
+            data = ProblemListSerializer(problem_list, context=context).data
+            problem_data = ProblemSerializer(problems, many=True).data
+            for problem in problem_data:
+                problem["my_status"] = status.get(str(problem["id"]))
+                problem["solved"] = str(problem["id"]) in solved
+            data["problems"] = problem_data
+            data["solved"] = sum(1 for p in problem_data if p["solved"])
+            data["attempted"] = sum(1 for p in problem_data if p["my_status"] is not None)
+            data["total"] = len(problem_data)
+            return self.success(data)
+
+        totals, solved_counts, attempted_counts = {}, {}, {}
+        visible_lists = qs.filter(Q(folder__isnull=True) | Q(folder__visible=True))
+        for item in ProblemListProblem.objects.filter(problem_list__in=visible_lists).select_related("problem"):
+            if not item.problem.visible or item.problem.contest_id is not None:
+                continue
+            list_pk = item.problem_list_id
+            problem_pk = str(item.problem_id)
+            totals[list_pk] = totals.get(list_pk, 0) + 1
+            if problem_pk in solved:
+                solved_counts[list_pk] = solved_counts.get(list_pk, 0) + 1
+            if problem_pk in status:
+                attempted_counts[list_pk] = attempted_counts.get(list_pk, 0) + 1
+
+        context = {"totals": totals, "solved": solved_counts, "attempted": attempted_counts}
+        lists_by_folder = {}
+        for pl in visible_lists:
+            lists_by_folder.setdefault(pl.folder_id, []).append(ProblemListSerializer(pl, context=context).data)
+
+        folders = []
+        for folder in ProblemListFolder.objects.filter(visible=True):
+            item = ProblemListFolderSerializer(folder).data
+            item["lists"] = lists_by_folder.pop(folder.id, [])
+            folders.append(item)
+        return self.success({"results": folders, "uncategorized": lists_by_folder.pop(None, [])})
 
 
 class ContestProblemAPI(APIView):

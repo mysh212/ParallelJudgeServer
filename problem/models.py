@@ -117,3 +117,42 @@ class Problem(models.Model):
     def add_ac_number(self):
         self.accepted_number = models.F("accepted_number") + 1
         self.save(update_fields=["accepted_number"])
+
+
+class ProblemListFolder(models.Model):
+    name = models.CharField(max_length=128)
+    description = models.TextField(blank=True, default="")
+    visible = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+    create_time = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "problem_list_folder"
+        ordering = ("order", "id")
+
+
+class ProblemList(models.Model):
+    title = models.CharField(max_length=128)
+    description = models.TextField(blank=True, default="")
+    folder = models.ForeignKey(ProblemListFolder, null=True, blank=True, related_name="problem_lists",
+                               on_delete=models.SET_NULL)
+    visible = models.BooleanField(default=True)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+    create_time = models.DateTimeField(auto_now_add=True)
+    last_update_time = models.DateTimeField(null=True)
+    problems = models.ManyToManyField(Problem, through="ProblemListProblem", related_name="problem_lists")
+
+    class Meta:
+        db_table = "problem_list"
+        ordering = ("create_time", "id")
+
+
+class ProblemListProblem(models.Model):
+    problem_list = models.ForeignKey(ProblemList, on_delete=models.CASCADE)
+    problem = models.ForeignKey(Problem, on_delete=models.CASCADE)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "problem_list_problem"
+        unique_together = ("problem_list", "problem")
+        ordering = ("order", "id")

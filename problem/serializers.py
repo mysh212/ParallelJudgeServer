@@ -7,7 +7,8 @@ from utils.api import UsernameSerializer, serializers
 from utils.constants import Difficulty
 from utils.serializers import LanguageNameMultiChoiceField, SPJLanguageNameChoiceField, LanguageNameChoiceField
 
-from .models import Problem, ProblemChecker, ProblemRuleType, ProblemTag, ProblemIOMode, _default_io_mode
+from .models import (Problem, ProblemChecker, ProblemRuleType, ProblemTag, ProblemIOMode,
+                     ProblemList, ProblemListFolder, _default_io_mode)
 from .utils import parse_problem_template
 
 
@@ -280,3 +281,77 @@ class FPSProblemSerializer(serializers.Serializer):
     template = serializers.ListField(child=serializers.DictField(), allow_empty=True, allow_null=True)
     append = serializers.ListField(child=serializers.DictField(), allow_empty=True, allow_null=True)
     prepend = serializers.ListField(child=serializers.DictField(), allow_empty=True, allow_null=True)
+
+
+class ProblemListFolderSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProblemListFolder
+        fields = ("id", "name", "description", "visible", "order", "create_time")
+
+
+class ProblemListAdminSerializer(serializers.ModelSerializer):
+    created_by = UsernameSerializer()
+    problem_count = serializers.SerializerMethodField()
+    folder_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProblemList
+        fields = ("id", "title", "description", "folder", "folder_name", "visible", "created_by",
+                  "create_time", "last_update_time", "problem_count")
+
+    def get_problem_count(self, obj):
+        return obj.problems.count()
+
+    def get_folder_name(self, obj):
+        return obj.folder.name if obj.folder else ""
+
+
+class ProblemListSerializer(ProblemListAdminSerializer):
+    solved = serializers.SerializerMethodField()
+    attempted = serializers.SerializerMethodField()
+    total = serializers.SerializerMethodField()
+
+    class Meta(ProblemListAdminSerializer.Meta):
+        fields = ProblemListAdminSerializer.Meta.fields + ("solved", "attempted", "total")
+
+    def get_total(self, obj):
+        return self.context.get("totals", {}).get(obj.id, obj.problems.count())
+
+    def get_solved(self, obj):
+        return self.context.get("solved", {}).get(obj.id, 0)
+
+    def get_attempted(self, obj):
+        return self.context.get("attempted", {}).get(obj.id, 0)
+
+
+class CreateProblemListFolderSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=128)
+    description = serializers.CharField(allow_blank=True, default="")
+    order = serializers.IntegerField(min_value=0, default=0)
+
+
+class EditProblemListFolderSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField(max_length=128)
+    description = serializers.CharField(allow_blank=True, default="")
+    visible = serializers.BooleanField()
+    order = serializers.IntegerField(min_value=0, default=0)
+
+
+class CreateProblemListSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=128)
+    description = serializers.CharField(allow_blank=True, default="")
+    folder_id = serializers.IntegerField(allow_null=True, required=False, default=None)
+
+
+class EditProblemListSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField(max_length=128)
+    description = serializers.CharField(allow_blank=True, default="")
+    folder_id = serializers.IntegerField(allow_null=True, required=False, default=None)
+    visible = serializers.BooleanField()
+
+
+class ProblemListProblemsSerializer(serializers.Serializer):
+    problem_list_id = serializers.IntegerField()
+    problem_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=True)

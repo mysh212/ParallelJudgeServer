@@ -17,7 +17,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from django.utils import timezone
 
-from account.models import User
+from account.models import AdminType, ProblemPermission, User
 from utils.api.tests import APITestCase
 
 from .models import ProblemTag, ProblemIOMode
@@ -620,3 +620,175 @@ class DisplayIDMigrationTest(TransactionTestCase):
         with mock.patch("builtins.print"):
             new = self.migrate("0017_unique_public_display_id").get_model("problem", "Problem")
         self.assertEqual(list(new.objects.order_by("id").values_list("_id", flat=True)), ["A", "A-3", "A-2", "A-4", "A"])
+
+
+class ProblemListTest(APITestCase):
+    def setUp(self):
+        self.admin = self.create_super_admin(login=True)
+        self.user = self.create_user("alice", "password", login=False)
+        self.p1 = self.create_public_problem("A", "First", "ACM")
+        self.p2 = self.create_public_problem("B", "Second", "OI")
+        self.p3 = self.create_public_problem("C", "Hidden", "ACM", visible=False)
+        contest = Contest.objects.create(title="c", description="d", real_time_rank=True,
+                                         rule_type="ACM", created_by=self.admin,
+                                         start_time=timezone.now(), end_time=timezone.now())
+        self.contest_problem = Problem.objects.create(
+            _id="D", contest=contest, title="Contest", description="d", input_description="i",
+            output_description="o", samples=[], test_case_id="a", test_case_score=[], languages=[],
+            template={}, created_by=self.admin, time_limit=1, memory_limit=1, rule_type="ACM")
+
+    def create_public_problem(self, display_id, title, rule_type, visible=True):
+        return Problem.objects.create(
+            _id=display_id, title=title, description="d", input_description="i", output_description="o",
+            samples=[], test_case_id="a", test_case_score=[], languages=[], template={},
+            created_by=self.admin, time_limit=1, memory_limit=1, rule_type=rule_type, visible=visible)
+
+    def create_folder(self, name="Fundamentals", visible=True):
+        resp = self.client.post(self.reverse("problem_list_folder_admin_api"),
+                                data={"name": name, "description": "desc", "order": 1})
+        self.assertSuccess(resp)
+        return resp.data["data"]["id"]
+
+    def create_list(self, title="Week 1", folder_id=None, visible=True):
+        resp = self.client.post(self.reverse("problem_list_admin_api"),
+                                data={"title": title, "description": "desc", "folder_id": folder_id})
+        self.assertSuccess(resp)
+        if not visible:
+            data = resp.data["data"]
+            self.client.put(self.reverse("problem_list_admin_api"),
+                            data={"id": data["id"], "title": title, "description": "desc",
+                                  "folder_id": folder_id, "visible": False})
+        return resp.data["data"]["id"]
+
+    def add_problems(self, list_id, problem_ids):
+        return self.client.post(self.reverse("problem_list_problem_admin_api"),
+                                data={"problem_list_id": list_id, "problem_ids": problem_ids})
+
+    def test_folder_and_list_admin(self):
+        folder_id = self.create_folder()
+        resp = self.client.get(self.reverse("problem_list_folder_admin_api"))
+        self.assertSuccess(resp)
+        self.assertEqual(len(resp.data["data"]), 1)
+
+        resp = self.client.put(self.reverse("problem_list_folder_admin_api"),
+                               data={"id": folder_id, "name": "Basics", "description": "new",
+                                     "visible": False, "order": 2})
+        self.assertSuccess(resp)
+        self.assertEqual(resp.data["data"]["name"], "Basics")
+        self.assertFalse(resp.data["data"]["visible"])
+
+        list_id = self.create_list(folder_id=folder_id)
+        resp = self.client.get(self.reverse("problem_list_admin_api"), data={"id": list_id})
+        self.assertSuccess(resp)
+        self.assertEqual(resp.data["data"]["folder"], folder_id)
+        self.assertEqual(resp.data["data"]["folder_name"], "Basics")
+
+        # Visibility switch and folder reassignment
+        resp = self.client.put(self.reverse("problem_list_admin_api"),
+                               data={"id": list_id, "title": "Week 2", "description": "",
+                                     "folder_id": None, "visible": False})
+        self.assertSuccess(resp)
+        self.assertIsNone(resp.data["data"]["folder"])
+        self.assertFalse(resp.data["data"]["visible"])
+
+        self.assertSuccess(self.client.delete(self.reverse("problem_list_admin_api") + f"?id={list_id}"))
+        self.assertSuccess(self.client.delete(self.reverse("problem_list_folder_admin_api") + f"?id={folder_id}"))
+        self.assertEqual(self.client.get(self.reverse("problem_list_folder_admin_api")).data["data"], [])
+
+    def test_admin_problem_selection(self):
+        list_id = self.create_list()
+        self.assertSuccess(self.add_problems(list_id, [self.p1.id, self.p2.id, self.p1.id]))
+        resp = self.client.get(self.reverse("problem_list_admin_api"), data={"id": list_id})
+        self.assertEqual([p["id"] for p in resp.data["data"]["problems"]], [self.p1.id, self.p2.id])
+
+        # Hidden and contest problems cannot be added
+        self.assertFailed(self.add_problems(list_id, [self.p3.id]),
+                          "Some problems do not exist or are not public")
+        self.assertFailed(self.add_problems(list_id, [self.contest_problem.id]),
+                          "Some problems do not exist or are not public")
+
+        # Replace / reorder and remove
+        self.assertSuccess(self.client.put(self.reverse("problem_list_problem_admin_api"),
+                                           data={"problem_list_id": list_id,
+                                                 "problem_ids": [self.p2.id, self.p1.id]}))
+        resp = self.client.get(self.reverse("problem_list_admin_api"), data={"id": list_id})
+        self.assertEqual([p["id"] for p in resp.data["data"]["problems"]], [self.p2.id, self.p1.id])
+        self.assertSuccess(self.client.delete(self.reverse("problem_list_problem_admin_api")
+                                             + f"?problem_list_id={list_id}&problem_id={self.p2.id}"))
+        resp = self.client.get(self.reverse("problem_list_admin_api"), data={"id": list_id})
+        self.assertEqual([p["id"] for p in resp.data["data"]["problems"]], [self.p1.id])
+
+    def test_oj_folders_visibility_and_progress(self):
+        folder = self.create_folder()
+        hidden_folder = self.create_folder("Hidden")
+        self.client.put(self.reverse("problem_list_folder_admin_api"),
+                        data={"id": hidden_folder, "name": "Hidden", "description": "",
+                              "visible": False, "order": 2})
+        visible_list = self.create_list("Visible", folder_id=folder)
+        hidden_list = self.create_list("Hidden list", folder_id=hidden_folder, visible=False)
+        orphan = self.create_list("Uncategorized")
+        self.assertSuccess(self.add_problems(visible_list, [self.p1.id, self.p2.id]))
+        self.assertSuccess(self.add_problems(orphan, [self.p2.id]))
+        # Even if hidden/contest problems were left in a list, the public API must not expose them
+        from .models import ProblemListProblem
+        ProblemListProblem.objects.create(problem_list_id=visible_list, problem=self.p3, order=3)
+        ProblemListProblem.objects.create(problem_list_id=visible_list, problem=self.contest_problem, order=4)
+
+        self.client.login(username="alice", password="password")
+        profile = self.user.userprofile
+        profile.acm_problems_status = {"problems": {str(self.p1.id): {"status": 0, "_id": "A"},
+                                                   str(self.p2.id): {"status": 1, "_id": "B"}}}
+        profile.save()
+
+        resp = self.client.get(self.reverse("problem_list_api"))
+        self.assertSuccess(resp)
+        folders = resp.data["data"]["results"]
+        self.assertEqual([f["id"] for f in folders], [folder])
+        self.assertEqual(len(folders[0]["lists"]), 1)
+        item = folders[0]["lists"][0]
+        self.assertEqual((item["total"], item["solved"], item["attempted"]), (2, 1, 2))
+        self.assertEqual([x["title"] for x in resp.data["data"]["uncategorized"]], ["Uncategorized"])
+        self.assertEqual(resp.data["data"]["uncategorized"][0]["solved"], 0)
+        self.assertNotIn(hidden_list, [x["id"] for f in folders for x in f["lists"]])
+
+        resp = self.client.get(self.reverse("problem_list_api"), data={"id": visible_list})
+        self.assertSuccess(resp)
+        self.assertEqual([p["id"] for p in resp.data["data"]["problems"]], [self.p1.id, self.p2.id])
+        self.assertTrue(resp.data["data"]["problems"][0]["solved"])
+        self.assertEqual(resp.data["data"]["problems"][0]["my_status"], 0)
+        self.assertFalse(resp.data["data"]["problems"][1]["solved"])
+        self.assertEqual(resp.data["data"]["problems"][1]["my_status"], 1)
+        self.assertEqual((resp.data["data"]["total"], resp.data["data"]["solved"]), (2, 1))
+
+        # Hidden list/folder detail is not accessible
+        self.assertFailed(self.client.get(self.reverse("problem_list_api"), data={"id": hidden_list}),
+                          "Problem list does not exist")
+
+    def test_anonymous_progress_is_zero(self):
+        folder = self.create_folder()
+        list_id = self.create_list(folder_id=folder)
+        self.assertSuccess(self.add_problems(list_id, [self.p1.id]))
+        resp = self.client.get(self.reverse("problem_list_api"))
+        self.assertSuccess(resp)
+        item = resp.data["data"]["results"][0]["lists"][0]
+        self.assertEqual((item["total"], item["solved"], item["attempted"]), (1, 0, 0))
+
+    def test_problem_list_permissions(self):
+        folder_id = self.create_folder()
+        list_id = self.create_list(folder_id=folder_id)
+        self.client.login(username="alice", password="password")
+        self.assertFailed(self.client.get(self.reverse("problem_list_admin_api")), "Please login in first")
+        self.assertFailed(self.client.post(self.reverse("problem_list_folder_admin_api"), data={"name": "x"}),
+                          "Please login in first")
+
+        self.create_user("padmin", "password", admin_type=AdminType.ADMIN,
+                         problem_permission=ProblemPermission.OWN, login=True)
+        self.assertFailed(self.client.post(self.reverse("problem_list_folder_admin_api"), data={"name": "x"}),
+                          "Permission denied")
+        self.assertFailed(self.client.put(self.reverse("problem_list_admin_api"),
+                                          data={"id": list_id, "title": "x", "description": "",
+                                                "folder_id": None, "visible": True}),
+                          "Permission denied")
+        own_list = self.client.post(self.reverse("problem_list_admin_api"),
+                                    data={"title": "Own", "description": "", "folder_id": None})
+        self.assertSuccess(own_list)
