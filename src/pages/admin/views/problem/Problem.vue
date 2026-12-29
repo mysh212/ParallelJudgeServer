@@ -384,7 +384,7 @@
               data.spj_code = ''
             }
             data.spj_language = data.spj_language || 'C'
-            data.checker = data.checker || 'default'
+            data.checker = data.checker || 'wcmp'
             this.problem = data
             this.testCaseUploaded = true
           })
