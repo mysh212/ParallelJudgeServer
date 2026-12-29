@@ -270,6 +270,14 @@ export const m = {
   Partial_Accepted: 'Partial Accepted',
   Compile_Error: 'Compile Error',
   Rejudge: 'Rejudge',
+  // ProblemSetList.vue / ProblemSetDetail.vue
+  Problem_Sets: 'Problem Sets',
+  Progress: 'Progress',
+  Attempted: 'Attempted',
+  Uncategorized: 'Uncategorized',
+  No_Problem_Set: 'No problem sets yet',
+  Solved: 'Solved',
+  Title: 'Title',
   // UserHome.vue
   UserHomeSolved: 'Solved',
   UserHomeserSubmissions: 'Submissions',

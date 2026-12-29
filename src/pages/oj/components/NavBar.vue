@@ -10,6 +10,10 @@
         <Icon type="ios-keypad"></Icon>
         {{$t('m.NavProblems')}}
       </Menu-item>
+      <Menu-item name="/problem-set">
+        <Icon type="ios-folder-outline"></Icon>
+        {{$t('m.Problem_Sets')}}
+      </Menu-item>
       <Menu-item name="/contest">
         <Icon type="trophy"></Icon>
         {{$t('m.Contests')}}

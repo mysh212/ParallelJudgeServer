@@ -34,6 +34,14 @@ export default {
       params: link ? {link: 1} : {}
     })
   },
+  getProblemSets () {
+    return ajax('problem_list', 'get')
+  },
+  getProblemSet (id) {
+    return ajax('problem_list', 'get', {
+      params: {id}
+    })
+  },
   unlinkSSO (password) {
     return ajax('oidc/unlink', 'post', {
       data: {password}

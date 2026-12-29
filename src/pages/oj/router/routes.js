@@ -11,6 +11,7 @@ import {
   OIRank,
   Problem,
   ProblemList,
+  ProblemSetList,
   ResetPassword,
   SubmissionDetails,
   SubmissionList,
@@ -56,6 +57,18 @@ export default [
     path: '/problem/:problemID',
     meta: {title: 'Problem Details'},
     component: Problem
+  },
+  {
+    name: 'problem-set-list',
+    path: '/problem-set',
+    meta: {title: 'Problem Sets'},
+    component: ProblemSetList
+  },
+  {
+    name: 'problem-set-details',
+    path: '/problem-set/:problemSetID/',
+    meta: {title: 'Problem Set Details'},
+    component: () => import(/* webpackChunkName: "Problem" */ '@oj/views/problem/ProblemSetDetail.vue')
   },
   {
     name: 'submission-list',

@@ -255,6 +255,51 @@ export default {
       params
     })
   },
+  getVisiblePublicProblems (params) {
+    params = utils.filterEmptyValue(params)
+    return ajax('problem', 'get', {
+      params
+    })
+  },
+  getProblemListFolders () {
+    return ajax('admin/problem_list_folder', 'get')
+  },
+  createProblemListFolder (data) {
+    return ajax('admin/problem_list_folder', 'post', {data})
+  },
+  editProblemListFolder (data) {
+    return ajax('admin/problem_list_folder', 'put', {data})
+  },
+  deleteProblemListFolder (id) {
+    return ajax('admin/problem_list_folder', 'delete', {params: {id}})
+  },
+  getProblemLists (params) {
+    params = utils.filterEmptyValue(params)
+    return ajax('admin/problem_list', 'get', {params})
+  },
+  getProblemListDetail (id) {
+    return ajax('admin/problem_list', 'get', {params: {id}})
+  },
+  createProblemList (data) {
+    return ajax('admin/problem_list', 'post', {data})
+  },
+  editProblemList (data) {
+    return ajax('admin/problem_list', 'put', {data})
+  },
+  deleteProblemList (id) {
+    return ajax('admin/problem_list', 'delete', {params: {id}})
+  },
+  addProblemListProblems (data) {
+    return ajax('admin/problem_list/problem', 'post', {data})
+  },
+  setProblemListProblems (data) {
+    return ajax('admin/problem_list/problem', 'put', {data})
+  },
+  deleteProblemListProblem (problemListId, problemId) {
+    return ajax('admin/problem_list/problem', 'delete', {
+      params: {problem_list_id: problemListId, problem_id: problemId}
+    })
+  },
   getContestProblemList (params) {
     params = utils.filterEmptyValue(params)
     return ajax('admin/contest/problem', 'get', {

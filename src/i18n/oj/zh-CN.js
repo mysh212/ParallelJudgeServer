@@ -270,6 +270,14 @@ export const m = {
   Partial_Accepted: '部分正确',
   Compile_Error: '编译失败',
   Rejudge: '重新评分',
+  // ProblemSetList.vue / ProblemSetDetail.vue
+  Problem_Sets: '題單',
+  Progress: '進度',
+  Attempted: '已嘗試',
+  Uncategorized: '未分類',
+  No_Problem_Set: '目前沒有題單',
+  Solved: '已通過',
+  Title: '題目',
   // UserHome.vue
   UserHomeSolved: '已解决问题的数量',
   UserHomeserSubmissions: '提交次数',
