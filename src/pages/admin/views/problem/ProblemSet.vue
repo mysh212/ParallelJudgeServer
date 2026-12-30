@@ -273,30 +273,27 @@
         this.showListDialog = true
       },
       saveList (row) {
-        const data = row ? {
+        const isInline = !!row
+        const data = isInline ? {
           id: row.id,
           title: row.title,
           description: row.description || '',
           folder_id: row.folder || null,
           visible: row.visible
         } : this.listForm
-        if (row) {
-          api.editProblemList(data).then(() => {
-            this.getLists(this.page)
-          }).catch(() => {
-            row.visible = !row.visible
-            this.getLists(this.page)
-          })
-          return
-        }
         if (!data.title) {
           this.$warning(this.$i18n.t('m.Title'))
           return
         }
-        api.createProblemList(data).then(() => {
+        const request = data.id ? api.editProblemList(data) : api.createProblemList(data)
+        request.then(() => {
           this.showListDialog = false
-          this.getLists(1)
+          this.getLists(data.id ? this.page : 1)
         }).catch(() => {
+          if (isInline) {
+            row.visible = !row.visible
+          }
+          this.getLists(this.page)
         })
       },
       deleteList (list) {
