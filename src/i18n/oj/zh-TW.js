@@ -269,7 +269,15 @@ export const m = {
   Pending: 'Pending',
   Partial_Accepted: 'Partial Accepted',
   Compile_Error: 'Compile Error',
-  Rejudge: 'Rejudge',
+  Rejudge: '重新評分',
+  // ProblemSetList.vue / ProblemSetDetail.vue
+  Problem_Sets: '題單',
+  Progress: '進度',
+  Attempted: '已嘗試',
+  Uncategorized: '未分類',
+  No_Problem_Set: '目前沒有題單',
+  Solved: '已通過',
+  Title: '題目',
   // UserHome.vue
   UserHomeSolved: '已解題數量',
   UserHomeserSubmissions: '提交次數',
