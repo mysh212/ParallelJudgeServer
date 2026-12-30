@@ -62,7 +62,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="problemlist",
             name="problems",
-            field=models.ManyToManyField(related_name="problem_lists", through="problem.problemlistproblem",
+            field=models.ManyToManyField(related_name="problem_lists", through="problem.ProblemListProblem",
                                          to="problem.problem"),
         ),
     ]

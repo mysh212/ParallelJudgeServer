@@ -343,6 +343,12 @@ class CreateProblemListSerializer(serializers.Serializer):
     description = serializers.CharField(allow_blank=True, default="")
     folder_id = serializers.IntegerField(allow_null=True, required=False, default=None)
 
+    def to_internal_value(self, data):
+        if "folder_id" not in data and "folder" in data:
+            data = dict(data)
+            data["folder_id"] = data["folder"]
+        return super().to_internal_value(data)
+
 
 class EditProblemListSerializer(serializers.Serializer):
     id = serializers.IntegerField()
@@ -350,6 +356,12 @@ class EditProblemListSerializer(serializers.Serializer):
     description = serializers.CharField(allow_blank=True, default="")
     folder_id = serializers.IntegerField(allow_null=True, required=False, default=None)
     visible = serializers.BooleanField()
+
+    def to_internal_value(self, data):
+        if "folder_id" not in data and "folder" in data:
+            data = dict(data)
+            data["folder_id"] = data["folder"]
+        return super().to_internal_value(data)
 
 
 class ProblemListProblemsSerializer(serializers.Serializer):

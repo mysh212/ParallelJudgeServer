@@ -103,6 +103,7 @@ class ProblemListAdminAPI(APIView):
             qs = qs.filter(folder_id=folder_id)
         if not request.user.can_mgmt_all_problem():
             qs = qs.filter(created_by=request.user)
+        qs = qs.order_by("-create_time", "-id")
         return self.success(self.paginate_data(request, qs, ProblemListAdminSerializer))
 
     @problem_permission_required
