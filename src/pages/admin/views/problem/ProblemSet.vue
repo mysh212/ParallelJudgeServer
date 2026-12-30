@@ -231,7 +231,13 @@
         this.showFolderDialog = true
       },
       saveFolder (row) {
-        const data = row || this.folderForm
+        const data = row ? {
+          id: row.id,
+          name: row.name,
+          description: row.description || '',
+          visible: row.visible,
+          order: row.order || 0
+        } : this.folderForm
         if (!data.name) {
           this.$warning(this.$i18n.t('m.Name'))
           return
@@ -257,17 +263,29 @@
         })
       },
       openListDialog (list) {
-        this.listForm = list ? Object.assign({}, list)
-          : {title: '', description: '', folder_id: null}
+        this.listForm = list ? {
+          id: list.id,
+          title: list.title,
+          description: list.description || '',
+          folder_id: list.folder || null,
+          visible: list.visible
+        } : {title: '', description: '', folder_id: null}
         this.showListDialog = true
       },
       saveList (row) {
-        const data = row || this.listForm
+        const data = row ? {
+          id: row.id,
+          title: row.title,
+          description: row.description || '',
+          folder_id: row.folder || null,
+          visible: row.visible
+        } : this.listForm
         if (row) {
           api.editProblemList(data).then(() => {
             this.getLists(this.page)
           }).catch(() => {
             row.visible = !row.visible
+            this.getLists(this.page)
           })
           return
         }

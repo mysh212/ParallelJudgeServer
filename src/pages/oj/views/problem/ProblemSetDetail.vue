@@ -31,8 +31,18 @@
     data () {
       return {
         problemSet: {},
-        loading: false,
-        columns: [
+        loading: false
+      }
+    },
+    mounted () {
+      this.getProblemSet()
+    },
+    computed: {
+      progressPercent () {
+        return this.problemSet.total ? Math.round(this.problemSet.solved * 100 / this.problemSet.total) : 0
+      },
+      columns () {
+        return [
           {
             title: '#',
             key: '_id',
@@ -84,14 +94,6 @@
               this.getACRate(params.row.accepted_number, params.row.submission_number))
           }
         ]
-      }
-    },
-    mounted () {
-      this.getProblemSet()
-    },
-    computed: {
-      progressPercent () {
-        return this.problemSet.total ? Math.round(this.problemSet.solved * 100 / this.problemSet.total) : 0
       }
     },
     methods: {

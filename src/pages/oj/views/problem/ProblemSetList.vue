@@ -1,5 +1,8 @@
 <template>
   <div class="problem-set-list">
+    <Panel shadow v-if="!loading && groups.length === 0" :padding="20">
+      <p class="empty-group">{{$t('m.No_Problem_Set')}}</p>
+    </Panel>
     <Panel shadow v-for="group in groups" :key="group.key" :padding="15" class="set-group">
       <div slot="title">{{group.title}}</div>
       <div v-if="group.description" class="group-desc">{{group.description}}</div>
@@ -45,12 +48,14 @@
           description: folder.description,
           lists: folder.lists
         }))
-        result.push({
-          key: 'uncategorized',
-          title: this.$t('m.Uncategorized'),
-          description: '',
-          lists: this.uncategorized
-        })
+        if (this.uncategorized.length) {
+          result.push({
+            key: 'uncategorized',
+            title: this.$t('m.Uncategorized'),
+            description: '',
+            lists: this.uncategorized
+          })
+        }
         return result
       }
     },
