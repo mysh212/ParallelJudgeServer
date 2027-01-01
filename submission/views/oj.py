@@ -10,6 +10,7 @@ from utils.api import APIView, validate_serializer
 from utils.cache import get_redis
 from utils.captcha import Captcha
 from utils.throttling import TokenBucket
+from account.log import log_user_activity
 from ..models import Submission
 from ..serializers import (CreateSubmissionSerializer, SubmissionModelSerializer,
                            ShareSubmissionSerializer)
@@ -81,6 +82,9 @@ class SubmissionAPI(APIView):
         # use this for debug
         # JudgeDispatcher(submission.id, problem.id).judge()
         judge_task.send(submission.id, problem.id)
+        log_user_activity(request, "submit", target=submission.id,
+                          detail={"problem_id": problem.id, "problem_display_id": problem._id,
+                                  "contest_id": data.get("contest_id"), "language": data["language"]})
         if hide_id:
             return self.success()
         else:

@@ -2,6 +2,7 @@ import random
 from django.db.models import Q, Count
 from utils.api import APIView
 from account.decorators import check_contest_permission
+from account.log import log_user_activity
 from ..models import (ProblemTag, Problem, ProblemRuleType, ProblemList, ProblemListFolder,
                       ProblemListProblem)
 from ..serializers import (ProblemSerializer, TagSerializer, ProblemSafeSerializer,
@@ -57,6 +58,8 @@ class ProblemAPI(APIView):
                     .get(_id=problem_id, contest_id__isnull=True, visible=True)
                 problem_data = ProblemSerializer(problem).data
                 self._add_problem_status(request, problem_data)
+                log_user_activity(request, "view_problem", target=problem._id,
+                                  detail={"problem_id": problem.id, "title": problem.title})
                 return self.success(problem_data)
             except Problem.DoesNotExist:
                 return self.error("Problem does not exist")

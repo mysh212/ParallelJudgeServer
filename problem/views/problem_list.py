@@ -3,6 +3,7 @@ from django.db.models import Max
 from django.utils.timezone import now
 
 from account.decorators import problem_permission_required
+from account.log import log_user_activity
 from utils.api import APIView, validate_serializer
 
 from ..models import Problem, ProblemList, ProblemListFolder, ProblemListProblem
@@ -58,6 +59,7 @@ class ProblemListFolderAdminAPI(APIView):
         for key in ("name", "description", "visible", "order"):
             setattr(folder, key, data[key])
         folder.save()
+        log_user_activity(request, "admin_edit_problem_list_folder", target=folder.name, detail={"folder_id": folder.id})
         return self.success(ProblemListFolderSerializer(folder).data)
 
     @problem_permission_required
@@ -115,6 +117,8 @@ class ProblemListAdminAPI(APIView):
             return self.error("Problem list folder does not exist")
         problem_list = ProblemList.objects.create(title=data["title"], description=data["description"],
                                                   folder=folder, created_by=request.user)
+        log_user_activity(request, "admin_edit_problem_list", target=problem_list.title,
+                          detail={"problem_list_id": problem_list.id, "problem_ids": requested_ids, "append": append})
         return self.success(ProblemListAdminSerializer(problem_list).data)
 
     @problem_permission_required
@@ -135,6 +139,7 @@ class ProblemListAdminAPI(APIView):
         problem_list.folder = folder
         problem_list.visible = data["visible"]
         problem_list.save()
+        log_user_activity(request, "admin_edit_problem_list", target=problem_list.title, detail={"problem_list_id": problem_list.id})
         return self.success(ProblemListAdminSerializer(problem_list).data)
 
     @problem_permission_required
@@ -146,7 +151,10 @@ class ProblemListAdminAPI(APIView):
             return self.error("Problem list does not exist")
         if not request.user.can_mgmt_all_problem() and problem_list.created_by != request.user:
             return self.error("Permission denied")
+        pid = problem_list.id
+        title = problem_list.title
         problem_list.delete()
+        log_user_activity(request, "admin_delete_problem_list", target=title, detail={"problem_list_id": pid})
         return self.success()
 
 
@@ -174,6 +182,8 @@ class ProblemListProblemAdminAPI(APIView):
         if not request.user.can_mgmt_all_problem() and problem_list.created_by != request.user:
             return self.error("Permission denied")
         ProblemListProblem.objects.filter(problem_list=problem_list, problem_id=problem_id).delete()
+        log_user_activity(request, "admin_edit_problem_list", target=problem_list.title,
+                          detail={"problem_list_id": problem_list.id, "removed_problem_id": problem_id})
         return self.success()
 
     def _set_problems(self, request, append):

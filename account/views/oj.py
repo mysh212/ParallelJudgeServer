@@ -29,6 +29,7 @@ from utils.captcha import Captcha
 from utils.images import image_suffix
 from utils.shortcuts import rand_str, img2base64, datetime2str
 from .. import oidc
+from ..log import log_user_activity
 from ..decorators import login_required
 from ..models import User, UserProfile, AdminType
 from ..serializers import (ApplyResetPasswordSerializer, ResetPasswordSerializer,
@@ -225,6 +226,7 @@ class UserLoginAPI(APIView):
                 return self.error("Your account has been disabled")
             if not user.two_factor_auth:
                 auth.login(request, user)
+                log_user_activity(request, "login")
                 return self.success("Succeeded")
 
             # `tfa_code` not in post data
@@ -233,6 +235,7 @@ class UserLoginAPI(APIView):
 
             if OtpAuth(user.tfa_token).valid_totp(data["tfa_code"]):
                 auth.login(request, user)
+                log_user_activity(request, "login", detail={"tfa": True})
                 return self.success("Succeeded")
             else:
                 return self.error("Invalid two factor verification code")
@@ -242,7 +245,9 @@ class UserLoginAPI(APIView):
 
 class UserLogoutAPI(APIView):
     def get(self, request):
+        user = request.user if request.user.is_authenticated else None
         auth.logout(request)
+        log_user_activity(request, "logout", user=user)
         return self.success()
 
 
@@ -288,6 +293,7 @@ class UserRegisterAPI(APIView):
         user.set_password(data["password"])
         user.save()
         UserProfile.objects.create(user=user)
+        log_user_activity(request, "register", target=user.username, user=user)
         return self.success("Succeeded")
 
 
@@ -306,8 +312,11 @@ class UserChangeEmailAPI(APIView):
             data["new_email"] = data["new_email"].lower()
             if User.objects.filter(email__iexact=data["new_email"]).exists():
                 return self.error("The email is owned by other account")
+            old_email = user.email
             user.email = data["new_email"]
             user.save()
+            log_user_activity(request, "change_email", target=user.username,
+                              detail={"old_email": old_email, "new_email": user.email})
             return self.success("Succeeded")
         else:
             return self.error("Wrong password")
@@ -333,6 +342,7 @@ class UserChangePasswordAPI(APIView):
                 return self.error("Invalid two factor verification code")
         user.set_password(data["new_password"])
         user.save()
+        log_user_activity(request, "change_password", target=user.username)
         return self.success("Succeeded")
 
 
@@ -389,6 +399,7 @@ class ResetPasswordAPI(APIView):
         user.two_factor_auth = False
         user.set_password(data["password"])
         user.save()
+        log_user_activity(request, "reset_password", target=user.username, user=user)
         return self.success("Succeeded")
 
 
@@ -430,6 +441,8 @@ class SessionManagementAPI(APIView):
         if session_key in request.user.session_keys:
             request.user.session_keys.remove(session_key)
             request.user.save()
+            log_user_activity(request, "delete_session", target=request.user.username,
+                              detail={"session_key": session_key})
             return self.success("Succeeded")
         else:
             return self.error("Invalid session_key")
@@ -538,6 +551,7 @@ class OIDCUnlinkAPI(APIView):
         redis.delete(key)
         user.oidc_sub = None
         user.save(update_fields=["oidc_sub"])
+        log_user_activity(request, "oidc_unlink", target=user.username)
         return self.success("Succeeded")
 
 
@@ -580,5 +594,7 @@ class OIDCCallbackAPI(View):
             return failed("Your account has been disabled")
 
         auth.login(request, user)
+        log_user_activity(request, "oidc_login", target=user.username,
+                          detail={"linked": bool(link_user_id)})
         success = "linked" if link_user_id else "success"
         return redirect(home + "?oidc_login=" + success)

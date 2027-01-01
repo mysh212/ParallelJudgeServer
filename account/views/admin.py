@@ -14,7 +14,8 @@ from utils.api import APIView, validate_serializer
 from utils.shortcuts import rand_str
 
 from ..decorators import super_admin_required
-from ..models import AdminType, ProblemPermission, User, UserProfile
+from ..log import log_user_activity
+from ..models import AdminType, ProblemPermission, User, UserProfile, UserActivityLog
 from ..serializers import EditUserSerializer, UserAdminSerializer, GenerateUserSerializer
 from ..serializers import ImportUserSeralizer
 
@@ -40,12 +41,14 @@ class UserAdminAPI(APIView):
             with transaction.atomic():
                 ret = User.objects.bulk_create(user_list)
                 UserProfile.objects.bulk_create([UserProfile(user=ret[i], real_name=data[i][3]) for i in range(len(ret))])
+            log_user_activity(request, "admin_import_users", detail={"count": len(ret)})
             return self.success()
         except IntegrityError as e:
             # Extract detail from exception message
             #    duplicate key value violates unique constraint "user_username_key"
             #    DETAIL:  Key (username)=(root11) already exists.
-            return self.error(str(e).split("\n")[1])
+            msg = str(e)
+            return self.error(msg.split("\n")[1] if "\n" in msg else msg)
 
     @validate_serializer(EditUserSerializer)
     @super_admin_required
@@ -116,6 +119,10 @@ class UserAdminAPI(APIView):
             Submission.objects.filter(username=pre_username).update(username=user.username)
 
         UserProfile.objects.filter(user=user).update(real_name=data["real_name"])
+        log_user_activity(request, "admin_edit_user", target=user.username,
+                          detail={"user_id": user.id, "admin_type": user.admin_type,
+                                  "problem_permission": user.problem_permission,
+                                  "is_disabled": user.is_disabled})
         return self.success(UserAdminSerializer(user).data)
 
     @super_admin_required
@@ -148,7 +155,9 @@ class UserAdminAPI(APIView):
         ids = id.split(",")
         if str(request.user.id) in ids:
             return self.error("Current user can not be deleted")
+        users = list(User.objects.filter(id__in=ids).values_list("username", flat=True))
         User.objects.filter(id__in=ids).delete()
+        log_user_activity(request, "admin_delete_user", detail={"user_ids": ids, "usernames": users})
         return self.success()
 
 
@@ -218,4 +227,38 @@ class GenerateUserAPI(APIView):
             # Extract detail from exception message
             #    duplicate key value violates unique constraint "user_username_key"
             #    DETAIL:  Key (username)=(root11) already exists.
-            return self.error(str(e).split("\n")[1])
+            msg = str(e)
+            return self.error(msg.split("\n")[1] if "\n" in msg else msg)
+
+
+class UserActivityLogAPI(APIView):
+    @super_admin_required
+    def get(self, request):
+        qs = UserActivityLog.objects.select_related("user").all()
+        action = request.GET.get("action")
+        username = request.GET.get("username")
+        keyword = request.GET.get("keyword")
+        user_id = request.GET.get("user_id")
+        if action:
+            qs = qs.filter(action=action)
+        if username:
+            qs = qs.filter(username__icontains=username)
+        if user_id:
+            qs = qs.filter(user_id=user_id)
+        if keyword:
+            qs = qs.filter(Q(username__icontains=keyword) | Q(action__icontains=keyword) | Q(target__icontains=keyword) | Q(path__icontains=keyword) | Q(ip__icontains=keyword))
+        data = self.paginate_data(request, qs)
+        data["results"] = [{
+            "id": obj.id,
+            "user_id": obj.user_id,
+            "username": obj.username,
+            "action": obj.action,
+            "ip": obj.ip,
+            "user_agent": obj.user_agent,
+            "path": obj.path,
+            "method": obj.method,
+            "target": obj.target,
+            "detail": obj.detail,
+            "create_time": obj.create_time,
+        } for obj in data["results"]]
+        return self.success(data)

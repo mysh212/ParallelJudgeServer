@@ -119,3 +119,20 @@ class UserProfile(models.Model):
 
     class Meta:
         db_table = "user_profile"
+
+
+class UserActivityLog(models.Model):
+    user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    username = models.TextField(default="")
+    action = models.TextField()
+    ip = models.TextField(null=True, blank=True)
+    user_agent = models.TextField(blank=True, default="")
+    path = models.TextField(blank=True, default="")
+    method = models.CharField(max_length=10, blank=True, default="")
+    target = models.TextField(blank=True, default="")
+    detail = JSONField(default=dict)
+    create_time = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "user_activity_log"
+        ordering = ("-create_time",)

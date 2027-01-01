@@ -14,6 +14,7 @@ from django.db.models import Q
 from django.http import FileResponse
 
 from account.decorators import problem_permission_required, ensure_created_by
+from account.log import log_user_activity
 from contest.models import Contest, ContestStatus
 from fps.parser import FPSHelper, FPSParser
 from judge.dispatcher import SPJCompiler
@@ -285,6 +286,8 @@ class ProblemAPI(ProblemBase):
         problem = Problem.objects.create(**data)
 
         add_tags(problem, tags)
+        log_user_activity(request, "admin_create_problem", target=problem._id,
+                          detail={"problem_id": problem.id, "title": problem.title, "contest_id": problem.contest_id})
         return self.success(ProblemAdminSerializer(problem).data)
 
     @problem_permission_required
@@ -348,6 +351,8 @@ class ProblemAPI(ProblemBase):
         problem.tags.remove(*problem.tags.all())
         add_tags(problem, tags)
 
+        log_user_activity(request, "admin_edit_problem", target=problem._id,
+                          detail={"problem_id": problem.id, "title": problem.title, "contest_id": problem.contest_id})
         return self.success()
 
     @problem_permission_required
@@ -363,7 +368,10 @@ class ProblemAPI(ProblemBase):
         # d = os.path.join(settings.TEST_CASE_DIR, problem.test_case_id)
         # if os.path.isdir(d):
         #     shutil.rmtree(d, ignore_errors=True)
+        target = problem._id
+        pid = problem.id
         problem.delete()
+        log_user_activity(request, "admin_delete_problem", target=target, detail={"problem_id": pid})
         return self.success()
 
 
@@ -399,6 +407,8 @@ class ContestProblemAPI(ProblemBase):
         problem = Problem.objects.create(**data)
 
         add_tags(problem, tags)
+        log_user_activity(request, "admin_create_contest_problem", target=problem._id,
+                          detail={"problem_id": problem.id, "title": problem.title, "contest_id": contest.id})
         return self.success(ProblemAdminSerializer(problem).data)
 
     def get(self, request):
@@ -470,6 +480,8 @@ class ContestProblemAPI(ProblemBase):
 
         problem.tags.remove(*problem.tags.all())
         add_tags(problem, tags)
+        log_user_activity(request, "admin_edit_contest_problem", target=problem._id,
+                          detail={"problem_id": problem.id, "contest_id": contest.id, "title": problem.title})
         return self.success()
 
     def delete(self, request):
@@ -486,7 +498,12 @@ class ContestProblemAPI(ProblemBase):
         # d = os.path.join(settings.TEST_CASE_DIR, problem.test_case_id)
         # if os.path.isdir(d):
         #    shutil.rmtree(d, ignore_errors=True)
+        target = problem._id
+        pid = problem.id
+        contest_id = problem.contest_id
         problem.delete()
+        log_user_activity(request, "admin_delete_contest_problem", target=target,
+                          detail={"problem_id": pid, "contest_id": contest_id})
         return self.success()
 
 

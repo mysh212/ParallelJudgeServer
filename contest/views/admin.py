@@ -8,6 +8,7 @@ from django.db import transaction
 from django.http import FileResponse
 
 from account.decorators import check_contest_permission, ensure_created_by
+from account.log import log_user_activity
 from account.models import User
 from submission.models import Submission, JudgeStatus
 from utils.api import APIView, validate_serializer
@@ -38,6 +39,7 @@ class ContestAPI(APIView):
             except ValueError:
                 return self.error(f"{ip_range} is not a valid cidr network")
         contest = Contest.objects.create(**data)
+        log_user_activity(request, "admin_create_contest", target=contest.title, detail={"contest_id": contest.id})
         return self.success(ContestAdminSerializer(contest).data)
 
     @validate_serializer(EditConetestSeriaizer)
@@ -65,6 +67,7 @@ class ContestAPI(APIView):
         for k, v in data.items():
             setattr(contest, k, v)
         contest.save()
+        log_user_activity(request, "admin_edit_contest", target=contest.title, detail={"contest_id": contest.id})
         return self.success(ContestAdminSerializer(contest).data)
 
     def get(self, request):
@@ -73,6 +76,8 @@ class ContestAPI(APIView):
             try:
                 contest = Contest.objects.get(id=contest_id)
                 ensure_created_by(contest, request.user)
+                log_user_activity(request, "admin_view_contest", target=contest.title,
+                                  detail={"contest_id": contest.id})
                 return self.success(ContestAdminSerializer(contest).data)
             except Contest.DoesNotExist:
                 return self.error("Contest does not exist")
@@ -102,6 +107,8 @@ class ContestAnnouncementAPI(APIView):
         except Contest.DoesNotExist:
             return self.error("Contest does not exist")
         announcement = ContestAnnouncement.objects.create(**data)
+        log_user_activity(request, "admin_create_contest_announcement", target=announcement.id,
+                          detail={"contest_id": contest.id, "title": announcement.title})
         return self.success(ContestAnnouncementSerializer(announcement).data)
 
     @validate_serializer(EditContestAnnouncementSerializer)
@@ -118,6 +125,8 @@ class ContestAnnouncementAPI(APIView):
         for k, v in data.items():
             setattr(contest_announcement, k, v)
         contest_announcement.save()
+        log_user_activity(request, "admin_edit_contest_announcement", target=contest_announcement.id,
+                          detail={"contest_id": contest_announcement.contest_id, "title": contest_announcement.title})
         return self.success()
 
     def delete(self, request):
@@ -131,6 +140,7 @@ class ContestAnnouncementAPI(APIView):
                                                    contest__created_by=request.user).delete()
             else:
                 ContestAnnouncement.objects.filter(id=contest_announcement_id).delete()
+            log_user_activity(request, "admin_delete_contest_announcement", target=contest_announcement_id)
         return self.success()
 
     def get(self, request):

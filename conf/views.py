@@ -13,6 +13,7 @@ from django.utils import timezone
 from requests.exceptions import RequestException
 
 from account import oidc
+from account.log import log_user_activity
 from account.decorators import super_admin_required
 from account.models import User
 from contest.models import Contest
@@ -44,6 +45,7 @@ class SMTPAPI(APIView):
     @validate_serializer(CreateSMTPConfigSerializer)
     def post(self, request):
         SysOptions.smtp_config = request.data
+        log_user_activity(request, "admin_update_smtp_config")
         return self.success()
 
     @super_admin_required
@@ -57,6 +59,7 @@ class SMTPAPI(APIView):
         if data.get("password"):
             smtp["password"] = data["password"]
         SysOptions.smtp_config = smtp
+        log_user_activity(request, "admin_update_smtp_config")
         return self.success()
 
 
@@ -105,6 +108,7 @@ class WebsiteConfigAPI(APIView):
                 with XSSHtml() as parser:
                     v = parser.clean(v)
             setattr(SysOptions, k, v)
+        log_user_activity(request, "admin_update_website_config", detail={"keys": list(request.data.keys())})
         return self.success()
 
 
@@ -138,6 +142,7 @@ class OIDCConfigAPI(APIView):
             if not all(endpoints[key] for key in ("authorization_endpoint", "token_endpoint", "userinfo_endpoint")):
                 return self.error("Please configure the OIDC endpoints or issuer")
         SysOptions.oidc_config = config
+        log_user_activity(request, "admin_update_oidc_config")
         return self.success()
 
     put = post
@@ -242,9 +247,12 @@ class TestCasePruneAPI(APIView):
             if not re.match(r"^[a-zA-Z0-9]+\Z", test_case_id):
                 return self.error("Invalid id")
             self.delete_one(test_case_id)
+            log_user_activity(request, "admin_prune_test_case", target=test_case_id)
             return self.success()
-        for id in self.get_orphan_ids():
-            self.delete_one(id)
+        ids = list(self.get_orphan_ids())
+        for i in ids:
+            self.delete_one(i)
+        log_user_activity(request, "admin_prune_test_case", detail={"count": len(ids)})
         return self.success()
 
     @staticmethod

@@ -1,4 +1,5 @@
 from account.decorators import super_admin_required
+from account.log import log_user_activity
 from utils.api import APIView, validate_serializer
 
 from announcement.models import Announcement
@@ -18,6 +19,8 @@ class AnnouncementAdminAPI(APIView):
                                                    content=data["content"],
                                                    created_by=request.user,
                                                    visible=data["visible"])
+        log_user_activity(request, "admin_create_announcement", target=announcement.id,
+                          detail={"title": announcement.title, "visible": announcement.visible})
         return self.success(AnnouncementSerializer(announcement).data)
 
     @validate_serializer(EditAnnouncementSerializer)
@@ -36,6 +39,8 @@ class AnnouncementAdminAPI(APIView):
             setattr(announcement, k, v)
         announcement.save()
 
+        log_user_activity(request, "admin_edit_announcement", target=announcement.id,
+                          detail={"title": announcement.title, "visible": announcement.visible})
         return self.success(AnnouncementSerializer(announcement).data)
 
     @super_admin_required
@@ -59,4 +64,5 @@ class AnnouncementAdminAPI(APIView):
     def delete(self, request):
         if request.GET.get("id"):
             Announcement.objects.filter(id=request.GET["id"]).delete()
+            log_user_activity(request, "admin_delete_announcement", target=request.GET["id"])
         return self.success()
