@@ -104,6 +104,7 @@ export const CONTEST_TYPE = {
 export const USER_TYPE = {
   REGULAR_USER: 'Regular User',
   ADMIN: 'Admin',
+  STAFF: 'Staff',
   SUPER_ADMIN: 'Super Admin'
 }
 

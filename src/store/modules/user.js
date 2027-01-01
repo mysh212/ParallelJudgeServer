@@ -16,13 +16,21 @@ const getters = {
   },
   isAdminRole: (state, getters) => {
     return getters.user.admin_type === USER_TYPE.ADMIN ||
+      getters.user.admin_type === USER_TYPE.STAFF ||
       getters.user.admin_type === USER_TYPE.SUPER_ADMIN
+  },
+  isStaff: (state, getters) => {
+    return getters.user.admin_type === USER_TYPE.STAFF
   },
   isSuperAdmin: (state, getters) => {
     return getters.user.admin_type === USER_TYPE.SUPER_ADMIN
   },
+  isStaffRole: (state, getters) => {
+    return getters.user.admin_type === USER_TYPE.STAFF ||
+      getters.user.admin_type === USER_TYPE.SUPER_ADMIN
+  },
   hasProblemPermission: (state, getters) => {
-    return getters.user.problem_permission !== PROBLEM_PERMISSION.NONE
+    return getters.user.problem_permission !== PROBLEM_PERMISSION.NONE || getters.isStaffRole
   }
 }
 

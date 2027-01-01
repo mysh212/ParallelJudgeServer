@@ -4,7 +4,7 @@
       <div slot="header">
         <el-row :gutter="20">
           <el-col :span="8">
-            <el-button v-show="selectedUsers.length"
+            <el-button v-if="isSuperAdmin" v-show="selectedUsers.length"
                        type="warning" icon="el-icon-fa-trash"
                        @click="deleteUsers(selectedUserIDs)">Delete
             </el-button>
@@ -58,8 +58,8 @@
 
         <el-table-column fixed="right" label="Option" width="200">
           <template slot-scope="{row}">
-            <icon-btn name="Edit" icon="edit" @click.native="openUserDialog(row.id)"></icon-btn>
-            <icon-btn name="Delete" icon="trash" @click.native="deleteUsers([row.id])"></icon-btn>
+            <icon-btn v-if="isSuperAdmin || row.admin_type !== 'Super Admin'" name="Edit" icon="edit" @click.native="openUserDialog(row.id)"></icon-btn>
+            <icon-btn v-if="isSuperAdmin" name="Delete" icon="trash" @click.native="deleteUsers([row.id])"></icon-btn>
           </template>
         </el-table-column>
       </el-table>
@@ -208,7 +208,8 @@
               <el-select v-model="user.admin_type">
                 <el-option label="Regular User" value="Regular User"></el-option>
                 <el-option label="Admin" value="Admin"></el-option>
-                <el-option label="Super Admin" value="Super Admin"></el-option>
+                <el-option label="Staff" value="Staff"></el-option>
+                <el-option v-if="isSuperAdmin" label="Super Admin" value="Super Admin"></el-option>
               </el-select>
             </el-form-item>
           </el-col>
@@ -271,6 +272,7 @@
 </template>
 
 <script>
+  import {mapGetters} from 'vuex'
   import papa from 'papaparse'
   import api from '../../api.js'
   import utils from '@/utils/utils'
@@ -417,6 +419,7 @@
       }
     },
     computed: {
+      ...mapGetters(['isSuperAdmin']),
       selectedUserIDs () {
         let ids = []
         for (let user of this.selectedUsers) {
@@ -430,7 +433,7 @@
         this.currentChange(1)
       },
       'user.admin_type' () {
-        if (this.user.admin_type === 'Super Admin') {
+        if (this.user.admin_type === 'Staff' || this.user.admin_type === 'Super Admin') {
           this.user.problem_permission = 'All'
         } else if (this.user.admin_type === 'Regular User') {
           this.user.problem_permission = 'None'
