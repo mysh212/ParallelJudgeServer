@@ -259,6 +259,6 @@ class UserActivityLogAPI(APIView):
             "method": obj.method,
             "target": obj.target,
             "detail": obj.detail,
-            "create_time": obj.create_time,
+            "create_time": obj.create_time.isoformat() if obj.create_time else None,
         } for obj in data["results"]]
         return self.success(data)
