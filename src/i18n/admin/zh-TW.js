@@ -175,7 +175,7 @@ export const m = {
   // User roles
   Role_Regular_User: '普通使用者',
   Role_Admin: '管理員',
-  Role_Staff: '工作人員',
+  Role_Staff: '幹部',
   Role_Super_Admin: '超級管理員',
   // UserActivityLog.vue
   Activity_Log: '活動紀錄',
