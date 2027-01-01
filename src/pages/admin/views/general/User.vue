@@ -50,9 +50,9 @@
           </template>
         </el-table-column>
 
-        <el-table-column prop="admin_type" label="User Type">
+        <el-table-column prop="admin_type" :label="$t('m.User_Type')">
           <template slot-scope="scope">
-            {{ scope.row.admin_type }}
+            {{ scope.row.admin_type | adminType }}
           </template>
         </el-table-column>
 
@@ -206,10 +206,10 @@
           <el-col :span="12">
             <el-form-item :label="$t('m.User_Type')">
               <el-select v-model="user.admin_type">
-                <el-option label="Regular User" value="Regular User"></el-option>
-                <el-option label="Admin" value="Admin"></el-option>
-                <el-option label="Staff" value="Staff"></el-option>
-                <el-option v-if="isSuperAdmin" label="Super Admin" value="Super Admin"></el-option>
+                <el-option :label="$t('m.Role_Regular_User')" value="Regular User"></el-option>
+                <el-option :label="$t('m.Role_Admin')" value="Admin"></el-option>
+                <el-option :label="$t('m.Role_Staff')" value="Staff"></el-option>
+                <el-option v-if="isSuperAdmin" :label="$t('m.Role_Super_Admin')" value="Super Admin"></el-option>
               </el-select>
             </el-form-item>
           </el-col>

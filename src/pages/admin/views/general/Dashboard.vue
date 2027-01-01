@@ -8,7 +8,7 @@
           </el-col>
           <el-col :span="14">
             <p class="admin-info-name">{{user.username}}</p>
-            <p>{{user.admin_type}}</p>
+            <p>{{user.admin_type | adminType}}</p>
           </el-col>
         </el-row>
         <hr/>

@@ -145,6 +145,9 @@
           Object.keys(this.formProfile).forEach(element => {
             this.formProfile[element] = profile[element] || ''
           })
+          if (!this.formProfile.language) {
+            this.formProfile.language = this.$i18n.locale
+          }
         }
       }
     },

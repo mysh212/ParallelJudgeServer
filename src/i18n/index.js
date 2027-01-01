@@ -28,7 +28,8 @@ for (let lang of languages) {
 }
 // load language packages
 export default new VueI18n({
-  locale: 'en-US',
+  // Default to Traditional Chinese; users with a saved profile language override this after login
+  locale: 'zh-TW',
   messages: messages
 })
 

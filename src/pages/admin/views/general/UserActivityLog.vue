@@ -1,38 +1,40 @@
 <template>
   <div class="view">
-    <Panel title="User Activity Logs">
+    <Panel :title="$t('m.Activity_Log_Title')">
       <div slot="header">
         <el-row :gutter="16">
           <el-col :span="6">
-            <el-input v-model="filters.username" placeholder="Username" @keyup.enter.native="search"></el-input>
+            <el-input v-model="filters.username" :placeholder="$t('m.Activity_Log_Username_Placeholder')" @keyup.enter.native="search"></el-input>
           </el-col>
           <el-col :span="6">
-            <el-input v-model="filters.action" placeholder="Action" @keyup.enter.native="search"></el-input>
+            <el-input v-model="filters.action" :placeholder="$t('m.Activity_Log_Action_Placeholder')" @keyup.enter.native="search"></el-input>
           </el-col>
           <el-col :span="8">
-            <el-input v-model="filters.keyword" placeholder="Keyword" @keyup.enter.native="search"></el-input>
+            <el-input v-model="filters.keyword" :placeholder="$t('m.Activity_Log_Keyword_Placeholder')" @keyup.enter.native="search"></el-input>
           </el-col>
           <el-col :span="4">
-            <el-button type="primary" icon="el-icon-search" @click="search">Search</el-button>
+            <el-button type="primary" icon="el-icon-search" @click="search">{{$t('m.Activity_Log_Search')}}</el-button>
           </el-col>
         </el-row>
       </div>
       <el-table v-loading="loading" :data="logs" style="width: 100%">
         <el-table-column prop="id" label="ID" width="80"></el-table-column>
-        <el-table-column prop="create_time" label="Time" width="170">
+        <el-table-column prop="create_time" :label="$t('m.Activity_Log_Col_Time')" width="170">
           <template slot-scope="scope">{{scope.row.create_time | localtime}}</template>
         </el-table-column>
-        <el-table-column prop="username" label="User" width="140">
+        <el-table-column prop="username" :label="$t('m.Activity_Log_Col_User')" width="140">
           <template slot-scope="scope">{{scope.row.username || '-'}}</template>
         </el-table-column>
-        <el-table-column prop="action" label="Action" width="220"></el-table-column>
-        <el-table-column prop="target" label="Target" width="180">
+        <el-table-column prop="action" :label="$t('m.Activity_Log_Col_Action')" width="220">
+          <template slot-scope="scope">{{actionLabel(scope.row.action)}}</template>
+        </el-table-column>
+        <el-table-column prop="target" :label="$t('m.Activity_Log_Col_Target')" width="180">
           <template slot-scope="scope">{{scope.row.target || '-'}}</template>
         </el-table-column>
         <el-table-column prop="ip" label="IP" width="140">
           <template slot-scope="scope">{{scope.row.ip || '-'}}</template>
         </el-table-column>
-        <el-table-column label="Detail" min-width="220">
+        <el-table-column :label="$t('m.Activity_Log_Col_Detail')" min-width="220">
           <template slot-scope="scope">
             <span class="detail">{{formatDetail(scope.row.detail)}}</span>
           </template>
@@ -74,6 +76,10 @@
       this.getLogs()
     },
     methods: {
+      actionLabel (action) {
+        const key = 'm.Log_Action_' + action
+        return this.$te(key) ? this.$t(key) : action
+      },
       currentChange (page) {
         this.page = page
         this.getLogs()
