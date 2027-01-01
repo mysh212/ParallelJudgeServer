@@ -408,6 +408,22 @@ class UserChangeEmailAPITest(APITestCase):
         self.assertDictEqual(resp.data, {"error": "error", "data": "The email is owned by other account"})
 
 
+class SessionRecordMiddlewareTest(APITestCase):
+    def test_uses_x_forwarded_for_rightmost_value(self):
+        from django.test import RequestFactory, override_settings
+        from account.middleware import SessionRecordMiddleware
+
+        request = RequestFactory().get("/", HTTP_X_FORWARDED_FOR="203.0.113.1, 10.0.0.2")
+        request.user = User.objects.create(username="iptest")
+        request.session = self.client.session
+        request.session.save()
+
+        with override_settings(IP_HEADER="HTTP_X_FORWARDED_FOR"):
+            SessionRecordMiddleware(lambda req: None).process_request(request)
+
+        self.assertEqual(request.ip, "10.0.0.2")
+
+
 class UserChangePasswordAPITest(APITestCase):
     def setUp(self):
         self.url = self.reverse("user_change_password_api")

@@ -76,8 +76,6 @@ class ContestAPI(APIView):
             try:
                 contest = Contest.objects.get(id=contest_id)
                 ensure_created_by(contest, request.user)
-                log_user_activity(request, "admin_view_contest", target=contest.title,
-                                  detail={"contest_id": contest.id})
                 return self.success(ContestAdminSerializer(contest).data)
             except Contest.DoesNotExist:
                 return self.error("Contest does not exist")

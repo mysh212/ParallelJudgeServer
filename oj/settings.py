@@ -241,7 +241,8 @@ DRAMATIQ_RESULT_BACKEND = {
     }
 }
 
-IP_HEADER = "HTTP_X_REAL_IP"
+# Behind reverse proxy, use X-Forwarded-For (set by trusted proxy) for client IP.
+IP_HEADER = get_env("IP_HEADER", "HTTP_X_FORWARDED_FOR")
 
 # Only needed if a proxy in front of this server changes the Host header, see utils/middleware.py
 CSRF_TRUSTED_ORIGINS = [item.strip() for item in get_env("CSRF_TRUSTED_ORIGINS", DEFAULT_CSRF_TRUSTED_ORIGINS).split(",")

@@ -84,6 +84,7 @@ class SubmissionAPI(APIView):
         judge_task.send(submission.id, problem.id)
         log_user_activity(request, "submit", target=submission.id,
                           detail={"problem_id": problem.id, "problem_display_id": problem._id,
+                                  "problem_title": problem.title,
                                   "contest_id": data.get("contest_id"), "language": data["language"]})
         if hide_id:
             return self.success()

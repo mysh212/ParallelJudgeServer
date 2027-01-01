@@ -287,7 +287,7 @@ class ProblemAPI(ProblemBase):
 
         add_tags(problem, tags)
         log_user_activity(request, "admin_create_problem", target=problem._id,
-                          detail={"problem_id": problem.id, "title": problem.title, "contest_id": problem.contest_id})
+                          detail={"problem_id": problem.id, "display_id": problem._id, "title": problem.title, "contest_id": problem.contest_id})
         return self.success(ProblemAdminSerializer(problem).data)
 
     @problem_permission_required
@@ -352,7 +352,7 @@ class ProblemAPI(ProblemBase):
         add_tags(problem, tags)
 
         log_user_activity(request, "admin_edit_problem", target=problem._id,
-                          detail={"problem_id": problem.id, "title": problem.title, "contest_id": problem.contest_id})
+                          detail={"problem_id": problem.id, "display_id": problem._id, "title": problem.title, "contest_id": problem.contest_id})
         return self.success()
 
     @problem_permission_required
@@ -408,7 +408,7 @@ class ContestProblemAPI(ProblemBase):
 
         add_tags(problem, tags)
         log_user_activity(request, "admin_create_contest_problem", target=problem._id,
-                          detail={"problem_id": problem.id, "title": problem.title, "contest_id": contest.id})
+                          detail={"problem_id": problem.id, "display_id": problem._id, "title": problem.title, "contest_id": contest.id})
         return self.success(ProblemAdminSerializer(problem).data)
 
     def get(self, request):
@@ -481,7 +481,7 @@ class ContestProblemAPI(ProblemBase):
         problem.tags.remove(*problem.tags.all())
         add_tags(problem, tags)
         log_user_activity(request, "admin_edit_contest_problem", target=problem._id,
-                          detail={"problem_id": problem.id, "contest_id": contest.id, "title": problem.title})
+                          detail={"problem_id": problem.id, "display_id": problem._id, "contest_id": contest.id, "title": problem.title})
         return self.success()
 
     def delete(self, request):

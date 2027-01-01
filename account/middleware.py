@@ -22,7 +22,8 @@ class APITokenAuthMiddleware(MiddlewareMixin):
 class SessionRecordMiddleware(MiddlewareMixin):
     def process_request(self, request):
         ip = request.META.get(settings.IP_HEADER, request.META.get("REMOTE_ADDR"))
-        # In a list like X-Forwarded-For only the last item was added by our proxy, clients can choose the others
+        # For X-Forwarded-For, trust the right-most value appended by our reverse proxy.
+        # Ensure the proxy overwrites/strips client-supplied forwarded headers.
         request.ip = ip.split(",")[-1].strip() if ip else ip
         if request.user.is_authenticated:
             session = request.session
