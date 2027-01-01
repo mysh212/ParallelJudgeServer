@@ -424,6 +424,72 @@ class SessionRecordMiddlewareTest(APITestCase):
         self.assertEqual(request.ip, "10.0.0.2")
 
 
+class StaffRoleTest(APITestCase):
+    def setUp(self):
+        self.staff = self.create_user("staff", "staff123", admin_type=AdminType.STAFF,
+                                      problem_permission=ProblemPermission.ALL)
+        self.root = self.create_user("root", "root123", admin_type=AdminType.SUPER_ADMIN,
+                                     problem_permission=ProblemPermission.ALL, login=False)
+        self.regular = self.create_user("regular", "reg123", login=False)
+
+    def test_role_flags(self):
+        self.assertTrue(self.staff.is_admin_role())
+        self.assertTrue(self.staff.is_staff_role())
+        self.assertFalse(self.staff.is_super_admin())
+        self.assertTrue(self.staff.can_mgmt_all_problem())
+        contest = Contest.objects.create(title="c", description="d", real_time_rank=False, rule_type="ACM",
+                                         created_by=self.root, start_time=now(), end_time=now() + timedelta(hours=1))
+        self.assertTrue(self.staff.is_contest_admin(contest))
+        self.assertEqual(self.staff.problem_permission, ProblemPermission.ALL)
+
+    def test_can_edit_users_but_not_super_admin(self):
+        user_api = self.reverse("user_admin_api")
+        data = {
+            "id": self.regular.id,
+            "username": "regular",
+            "real_name": "",
+            "email": None,
+            "admin_type": AdminType.STAFF,
+            "problem_permission": ProblemPermission.ALL,
+            "open_api": False,
+            "two_factor_auth": False,
+            "is_disabled": False
+        }
+        resp = self.client.put(user_api, data=data)
+        self.assertSuccess(resp)
+        self.assertEqual(User.objects.get(id=self.regular.id).admin_type, AdminType.STAFF)
+        self.assertEqual(User.objects.get(id=self.regular.id).problem_permission, ProblemPermission.ALL)
+
+        resp = self.client.put(user_api, data=dict(data, admin_type=AdminType.SUPER_ADMIN))
+        self.assertFailed(resp, "Permission denied")
+
+        root_data = dict(data, id=self.root.id, username="root")
+        resp = self.client.put(user_api, data=root_data)
+        self.assertFailed(resp, "Permission denied")
+
+    def test_can_manage_announcements(self):
+        resp = self.client.post(self.reverse("announcement_admin_api"),
+                                {"title": "hi", "content": "hello", "visible": True})
+        self.assertSuccess(resp)
+
+    def test_cannot_access_system_config_or_audit_log(self):
+        resp = self.client.get(self.reverse("user_activity_log_api"))
+        self.assertFailed(resp, "Please login first")
+        resp = self.client.post(self.reverse("website_config_api"), {"website_name": "x"})
+        self.assertFailed(resp, "Please login first")
+        resp = self.client.get(self.reverse("dashboard_info_api"))
+        self.assertFailed(resp, "Please login first")
+
+    def test_can_list_all_contests(self):
+        admin = self.create_user("admin", "admin123", admin_type=AdminType.ADMIN,
+                                 problem_permission=ProblemPermission.OWN, login=False)
+        Contest.objects.create(title="other contest", description="d", real_time_rank=False, rule_type="ACM",
+                               created_by=admin, start_time=now(), end_time=now() + timedelta(hours=1))
+        resp = self.client.get(self.reverse("contest_admin_api"))
+        self.assertSuccess(resp)
+        self.assertEqual(len(resp.data["data"]["results"]), 1)
+
+
 class UserChangePasswordAPITest(APITestCase):
     def setUp(self):
         self.url = self.reverse("user_change_password_api")

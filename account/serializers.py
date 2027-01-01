@@ -136,7 +136,8 @@ class EditUserSerializer(serializers.Serializer):
     password = serializers.CharField(min_length=6, allow_blank=True, required=False, default=None)
     # generated users have none, the view checks a new one
     email = serializers.CharField(max_length=64, allow_blank=True, allow_null=True)
-    admin_type = serializers.ChoiceField(choices=(AdminType.REGULAR_USER, AdminType.ADMIN, AdminType.SUPER_ADMIN))
+    admin_type = serializers.ChoiceField(choices=(AdminType.REGULAR_USER, AdminType.ADMIN, AdminType.STAFF,
+                                                  AdminType.SUPER_ADMIN))
     problem_permission = serializers.ChoiceField(choices=(ProblemPermission.NONE, ProblemPermission.OWN,
                                                           ProblemPermission.ALL))
     oidc_sub = serializers.CharField(max_length=512, allow_blank=True, allow_null=True, required=False)

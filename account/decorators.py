@@ -44,6 +44,12 @@ class super_admin_required(BasePermissionDecorator):
         return user.is_authenticated and user.is_super_admin()
 
 
+class staff_role_required(BasePermissionDecorator):
+    def check_permission(self):
+        user = self.request.user
+        return user.is_authenticated and user.is_staff_role()
+
+
 class admin_role_required(BasePermissionDecorator):
     def check_permission(self):
         user = self.request.user
@@ -54,7 +60,10 @@ class problem_permission_required(admin_role_required):
     def check_permission(self):
         if not super(problem_permission_required, self).check_permission():
             return False
-        if self.request.user.problem_permission == ProblemPermission.NONE:
+        user = self.request.user
+        if user.is_staff_role():
+            return True
+        if user.problem_permission == ProblemPermission.NONE:
             return False
         return True
 
@@ -142,7 +151,7 @@ def ensure_created_by(obj, user):
     e = APIError(msg=f"{obj.__class__.__name__} does not exist")
     if not user.is_admin_role():
         raise e
-    if user.is_super_admin():
+    if user.is_staff_role():
         return
     if isinstance(obj, Problem):
         if not user.can_mgmt_all_problem() and obj.created_by != user:

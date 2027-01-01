@@ -13,7 +13,7 @@ from submission.models import Submission
 from utils.api import APIView, validate_serializer
 from utils.shortcuts import rand_str
 
-from ..decorators import super_admin_required
+from ..decorators import super_admin_required, staff_role_required
 from ..log import log_user_activity
 from ..models import AdminType, ProblemPermission, User, UserProfile, UserActivityLog
 from ..serializers import EditUserSerializer, UserAdminSerializer, GenerateUserSerializer
@@ -22,7 +22,7 @@ from ..serializers import ImportUserSeralizer
 
 class UserAdminAPI(APIView):
     @validate_serializer(ImportUserSeralizer)
-    @super_admin_required
+    @staff_role_required
     def post(self, request):
         """
         Import User
@@ -51,7 +51,7 @@ class UserAdminAPI(APIView):
             return self.error(msg.split("\n")[1] if "\n" in msg else msg)
 
     @validate_serializer(EditUserSerializer)
-    @super_admin_required
+    @staff_role_required
     def put(self, request):
         """
         Edit user api
@@ -61,6 +61,9 @@ class UserAdminAPI(APIView):
             user = User.objects.get(id=data["id"])
         except User.DoesNotExist:
             return self.error("User does not exist")
+        if (not request.user.is_super_admin() and
+                (user.is_super_admin() or data["admin_type"] == AdminType.SUPER_ADMIN)):
+            return self.error("Permission denied")
         if User.objects.filter(username__iexact=data["username"]).exclude(id=user.id).exists():
             return self.error("Username already exists")
         oidc_sub = (data.get("oidc_sub") or "").strip() or None
@@ -89,7 +92,7 @@ class UserAdminAPI(APIView):
 
         if data["admin_type"] == AdminType.ADMIN:
             user.problem_permission = data["problem_permission"]
-        elif data["admin_type"] == AdminType.SUPER_ADMIN:
+        elif data["admin_type"] in (AdminType.STAFF, AdminType.SUPER_ADMIN):
             user.problem_permission = ProblemPermission.ALL
         else:
             user.problem_permission = ProblemPermission.NONE
@@ -125,7 +128,7 @@ class UserAdminAPI(APIView):
                                   "is_disabled": user.is_disabled})
         return self.success(UserAdminSerializer(user).data)
 
-    @super_admin_required
+    @staff_role_required
     def get(self, request):
         """
         User list api / Get user by id
@@ -162,7 +165,7 @@ class UserAdminAPI(APIView):
 
 
 class GenerateUserAPI(APIView):
-    @super_admin_required
+    @staff_role_required
     def get(self, request):
         """
         download users excel
@@ -184,7 +187,7 @@ class GenerateUserAPI(APIView):
         return response
 
     @validate_serializer(GenerateUserSerializer)
-    @super_admin_required
+    @staff_role_required
     def post(self, request):
         """
         Generate User

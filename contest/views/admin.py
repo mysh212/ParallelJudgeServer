@@ -81,7 +81,7 @@ class ContestAPI(APIView):
                 return self.error("Contest does not exist")
 
         contests = Contest.objects.all().order_by("-create_time")
-        if request.user.is_admin():
+        if not request.user.is_staff_role():
             contests = contests.filter(created_by=request.user)
 
         keyword = request.GET.get("keyword")
@@ -133,7 +133,7 @@ class ContestAnnouncementAPI(APIView):
         """
         contest_announcement_id = request.GET.get("id")
         if contest_announcement_id:
-            if request.user.is_admin():
+            if not request.user.is_staff_role():
                 ContestAnnouncement.objects.filter(id=contest_announcement_id,
                                                    contest__created_by=request.user).delete()
             else:
@@ -158,7 +158,7 @@ class ContestAnnouncementAPI(APIView):
         if not contest_id:
             return self.error("Parameter error")
         contest_announcements = ContestAnnouncement.objects.filter(contest_id=contest_id)
-        if request.user.is_admin():
+        if not request.user.is_staff_role():
             contest_announcements = contest_announcements.filter(created_by=request.user)
         keyword = request.GET.get("keyword")
         if keyword:

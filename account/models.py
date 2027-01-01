@@ -7,6 +7,7 @@ from utils.models import JSONField
 class AdminType(object):
     REGULAR_USER = "Regular User"
     ADMIN = "Admin"
+    STAFF = "Staff"
     SUPER_ADMIN = "Super Admin"
 
 
@@ -56,13 +57,16 @@ class User(AbstractBaseUser):
         return self.admin_type == AdminType.SUPER_ADMIN
 
     def is_admin_role(self):
-        return self.admin_type in [AdminType.ADMIN, AdminType.SUPER_ADMIN]
+        return self.admin_type in [AdminType.ADMIN, AdminType.STAFF, AdminType.SUPER_ADMIN]
+
+    def is_staff_role(self):
+        return self.admin_type in [AdminType.STAFF, AdminType.SUPER_ADMIN]
 
     def can_mgmt_all_problem(self):
-        return self.problem_permission == ProblemPermission.ALL
+        return self.problem_permission == ProblemPermission.ALL or self.is_staff_role()
 
     def is_contest_admin(self, contest):
-        return self.is_authenticated and (contest.created_by == self or self.admin_type == AdminType.SUPER_ADMIN)
+        return self.is_authenticated and (contest.created_by == self or self.is_staff_role())
 
     class Meta:
         db_table = "user"

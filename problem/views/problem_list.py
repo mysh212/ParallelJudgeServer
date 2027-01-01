@@ -117,8 +117,8 @@ class ProblemListAdminAPI(APIView):
             return self.error("Problem list folder does not exist")
         problem_list = ProblemList.objects.create(title=data["title"], description=data["description"],
                                                   folder=folder, created_by=request.user)
-        log_user_activity(request, "admin_edit_problem_list", target=problem_list.title,
-                          detail={"problem_list_id": problem_list.id, "problem_ids": requested_ids, "append": append})
+        log_user_activity(request, "admin_create_problem_list", target=problem_list.title,
+                          detail={"problem_list_id": problem_list.id})
         return self.success(ProblemListAdminSerializer(problem_list).data)
 
     @problem_permission_required
