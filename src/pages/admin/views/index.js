@@ -4,6 +4,7 @@ import User from './general/User.vue'
 import Conf from './general/Conf.vue'
 import JudgeServer from './general/JudgeServer.vue'
 import PruneTestCase from './general/PruneTestCase.vue'
+import UserActivityLog from './general/UserActivityLog.vue'
 import Problem from './problem/Problem.vue'
 import ProblemList from './problem/ProblemList.vue'
 import ProblemSet from './problem/ProblemSet.vue'
@@ -15,5 +16,5 @@ import ProblemImportOrExport from './problem/ImportAndExport.vue'
 
 export {
   Announcement, User, Conf, JudgeServer, Problem, ProblemList, ProblemSet, Contest,
-  ContestList, Login, Home, PruneTestCase, Dashboard, ProblemImportOrExport
+  ContestList, Login, Home, PruneTestCase, Dashboard, ProblemImportOrExport, UserActivityLog
 }

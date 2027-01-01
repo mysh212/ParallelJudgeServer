@@ -2,7 +2,7 @@ import Vue from 'vue'
 import VueRouter from 'vue-router'
 // 引入 view 组件
 import { Announcement, Conf, Contest, ContestList, Home, JudgeServer, Login,
-  Problem, ProblemList, ProblemSet, User, PruneTestCase, Dashboard, ProblemImportOrExport } from './views'
+  Problem, ProblemList, ProblemSet, User, PruneTestCase, Dashboard, ProblemImportOrExport, UserActivityLog } from './views'
 Vue.use(VueRouter)
 
 export default new VueRouter({
@@ -33,6 +33,11 @@ export default new VueRouter({
           path: '/user',
           name: 'user',
           component: User
+        },
+        {
+          path: '/user-activity-log',
+          name: 'user-activity-log',
+          component: UserActivityLog
         },
         {
           path: '/conf',

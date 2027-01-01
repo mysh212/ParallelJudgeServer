@@ -346,6 +346,13 @@ export default {
   getDashboardInfo () {
     return ajax('admin/dashboard_info', 'get')
   },
+  getUserActivityLogs (offset, limit, params) {
+    params = params || {}
+    params.paging = true
+    params.offset = offset
+    params.limit = limit
+    return ajax('admin/user_activity_log', 'get', { params })
+  },
   getSessions () {
     return ajax('sessions', 'get')
   },
