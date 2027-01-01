@@ -334,9 +334,12 @@
       openUserDialog (id) {
         this.showUserDialog = true
         api.getUser(id).then(res => {
-          this.user = res.data.data
-          this.user.password = ''
-          this.user.real_tfa = this.user.two_factor_auth
+          // password is not returned by the API, so it must exist before the object becomes reactive;
+          // adding it afterwards would make v-model writes non-reactive and el-input would reset keystrokes
+          this.user = Object.assign({}, res.data.data, {
+            password: '',
+            real_tfa: res.data.data.two_factor_auth
+          })
         })
       },
       // 获取用户列表
