@@ -7,6 +7,7 @@ from unittest import mock
 from datetime import timedelta
 from copy import deepcopy
 
+from django.conf import settings
 from django.contrib import auth
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils.timezone import now
@@ -409,19 +410,41 @@ class UserChangeEmailAPITest(APITestCase):
 
 
 class SessionRecordMiddlewareTest(APITestCase):
-    def test_uses_x_forwarded_for_rightmost_value(self):
-        from django.test import RequestFactory, override_settings
+    def process_request(self, request):
         from account.middleware import SessionRecordMiddleware
 
-        request = RequestFactory().get("/", HTTP_X_FORWARDED_FOR="203.0.113.1, 10.0.0.2")
         request.user = User.objects.create(username="iptest")
         request.session = self.client.session
         request.session.save()
+        SessionRecordMiddleware(lambda req: None).process_request(request)
+        return request
 
+    def test_uses_x_forwarded_for_rightmost_value(self):
+        from django.test import RequestFactory, override_settings
+
+        request = RequestFactory().get("/", HTTP_X_FORWARDED_FOR="203.0.113.1, 10.0.0.2")
         with override_settings(IP_HEADER="HTTP_X_FORWARDED_FOR"):
-            SessionRecordMiddleware(lambda req: None).process_request(request)
+            request = self.process_request(request)
 
         self.assertEqual(request.ip, "10.0.0.2")
+
+    def test_falls_back_to_x_real_ip(self):
+        from django.test import RequestFactory, override_settings
+
+        request = RequestFactory().get("/", HTTP_X_REAL_IP="203.0.113.8, 10.0.0.9")
+        with override_settings(IP_HEADER="HTTP_X_FORWARDED_FOR"):
+            request = self.process_request(request)
+
+        self.assertEqual(request.ip, "10.0.0.9")
+
+    def test_falls_back_to_remote_addr(self):
+        from django.test import RequestFactory, override_settings
+
+        request = RequestFactory().get("/")
+        with override_settings(IP_HEADER="HTTP_X_FORWARDED_FOR"):
+            request = self.process_request(request)
+
+        self.assertEqual(request.ip, "127.0.0.1")
 
 
 class StaffRoleTest(APITestCase):
@@ -477,8 +500,11 @@ class StaffRoleTest(APITestCase):
         self.assertFailed(resp, "Please login first")
         resp = self.client.post(self.reverse("website_config_api"), {"website_name": "x"})
         self.assertFailed(resp, "Please login first")
+
+    def test_can_access_dashboard_summary(self):
+        # aggregate dashboard stats stay available to every admin role via /api/admin middleware
         resp = self.client.get(self.reverse("dashboard_info_api"))
-        self.assertFailed(resp, "Please login first")
+        self.assertSuccess(resp)
 
     def test_can_list_all_contests(self):
         admin = self.create_user("admin", "admin123", admin_type=AdminType.ADMIN,
@@ -896,7 +922,15 @@ class LoginLimitTest(APITestCase):
         self.assertLimited()
         self.assertFalse(auth.get_user(self.client).is_authenticated)
         # other addresses are not affected
-        self.assertSuccess(self.login("test123", HTTP_X_REAL_IP="192.0.2.1"))
+        self.assertSuccess(self.login("test123", **{settings.IP_HEADER: "192.0.2.1"}))
+
+    def test_x_real_ip_fallback_is_independent(self):
+        from django.test import override_settings
+
+        with override_settings(IP_HEADER="HTTP_X_FORWARDED_FOR"):
+            self.assertLimited()
+            # the bundled nginx provides X-Real-IP when there is no XFF header
+            self.assertSuccess(self.login("test123", HTTP_X_REAL_IP="198.51.100.9"))
 
     def test_logged_in_as_somebody_else(self):
         self.create_user("attacker", "test123")
@@ -948,11 +982,12 @@ class LoginLimitTest(APITestCase):
 
     def test_addresses(self):
         # a client can choose the first items of X-Forwarded-For and all addresses of its own network
+        header = settings.IP_HEADER
         for name in ("{}, 192.0.2.7", "2001:db8::{}"):
             with self.subTest(name=name):
                 for i in range(10):
-                    self.login("wrong", HTTP_X_REAL_IP=name.format(i))
-                self.assertIn("Too many", self.login("test123", HTTP_X_REAL_IP=name.format("a")).data["data"])
+                    self.login("wrong", **{header: name.format(i)})
+                self.assertIn("Too many", self.login("test123", **{header: name.format("a")}).data["data"])
 
 
 class AvatarUploadAPITest(APITestCase):

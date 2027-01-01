@@ -19,12 +19,22 @@ class APITokenAuthMiddleware(MiddlewareMixin):
                 pass
 
 
+def get_client_ip(request):
+    # The configured header is normally X-Forwarded-For. The bundled nginx also
+    # always sets X-Real-IP, so use it as a fallback when the primary header is absent.
+    ip = request.META.get(settings.IP_HEADER) or request.META.get("HTTP_X_REAL_IP") \
+        or request.META.get("REMOTE_ADDR")
+    if not ip:
+        return ip
+    # In a comma-separated chain (X-Forwarded-For or nginx's X-Real-IP carrying it),
+    # trust the right-most value appended by our reverse proxy.
+    # Ensure the proxy overwrites/strips client-supplied forwarded headers.
+    return ip.split(",")[-1].strip()
+
+
 class SessionRecordMiddleware(MiddlewareMixin):
     def process_request(self, request):
-        ip = request.META.get(settings.IP_HEADER, request.META.get("REMOTE_ADDR"))
-        # For X-Forwarded-For, trust the right-most value appended by our reverse proxy.
-        # Ensure the proxy overwrites/strips client-supplied forwarded headers.
-        request.ip = ip.split(",")[-1].strip() if ip else ip
+        request.ip = get_client_ip(request)
         if request.user.is_authenticated:
             session = request.session
             session["user_agent"] = request.META.get("HTTP_USER_AGENT", "")

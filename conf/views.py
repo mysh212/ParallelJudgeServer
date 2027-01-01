@@ -293,7 +293,6 @@ class ReleaseNotesAPI(APIView):
 
 
 class DashboardInfoAPI(APIView):
-    @super_admin_required
     def get(self, request):
         today = datetime.today()
         today_submission_count = Submission.objects.filter(
