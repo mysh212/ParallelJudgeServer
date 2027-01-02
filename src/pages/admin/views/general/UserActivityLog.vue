@@ -1,21 +1,11 @@
 <template>
   <div class="view">
     <Panel :title="$t('m.Activity_Log_Title')">
-      <div slot="header">
-        <el-row :gutter="16">
-          <el-col :span="6">
-            <el-input v-model="filters.username" :placeholder="$t('m.Activity_Log_Username_Placeholder')" @keyup.enter.native="search"></el-input>
-          </el-col>
-          <el-col :span="6">
-            <el-input v-model="filters.action" :placeholder="$t('m.Activity_Log_Action_Placeholder')" @keyup.enter.native="search"></el-input>
-          </el-col>
-          <el-col :span="8">
-            <el-input v-model="filters.keyword" :placeholder="$t('m.Activity_Log_Keyword_Placeholder')" @keyup.enter.native="search"></el-input>
-          </el-col>
-          <el-col :span="4">
-            <el-button type="primary" icon="el-icon-search" @click="search">{{$t('m.Activity_Log_Search')}}</el-button>
-          </el-col>
-        </el-row>
+      <div slot="header" class="panel-toolbar activity-toolbar">
+        <el-input v-model="filters.username" :placeholder="$t('m.Activity_Log_Username_Placeholder')" @keyup.enter.native="search"></el-input>
+        <el-input v-model="filters.action" :placeholder="$t('m.Activity_Log_Action_Placeholder')" @keyup.enter.native="search"></el-input>
+        <el-input class="filter-keyword" v-model="filters.keyword" :placeholder="$t('m.Activity_Log_Keyword_Placeholder')" @keyup.enter.native="search"></el-input>
+        <el-button type="primary" icon="el-icon-search" @click="search">{{$t('m.Activity_Log_Search')}}</el-button>
       </div>
       <el-table v-loading="loading" :data="logs" style="width: 100%">
         <el-table-column prop="id" label="ID" width="80"></el-table-column>
@@ -117,9 +107,23 @@
 </script>
 
 <style scoped>
+  .activity-toolbar .el-input {
+    width: 150px !important;
+  }
+  .activity-toolbar .filter-keyword {
+    width: 210px !important;
+  }
   .detail {
     word-break: break-all;
     font-size: 12px;
     color: #666;
+  }
+  @media (max-width: 1360px) {
+    .activity-toolbar .el-input {
+      width: 130px !important;
+    }
+    .activity-toolbar .filter-keyword {
+      width: 170px !important;
+    }
   }
 </style>

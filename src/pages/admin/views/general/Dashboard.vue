@@ -52,11 +52,11 @@
 
     <el-col :md="14" :lg="16" v-if="isStaff || isSuperAdmin">
       <div class="info-container">
-        <info-card color="#909399" icon="el-icon-fa-users" message="Total Users" iconSize="30px" class="info-item"
+        <info-card color="#409eff" icon="el-icon-fa-users" :message="$t('m.Total_Users')" iconSize="21px" class="info-item"
                    :value="infoData.user_count"></info-card>
-        <info-card color="#67C23A" icon="el-icon-fa-list" message="Today Submissions" class="info-item"
+        <info-card color="#22c55e" icon="el-icon-fa-list" :message="$t('m.Today_Submissions')" iconSize="21px" class="info-item"
                    :value="infoData.today_submission_count"></info-card>
-        <info-card color="#409EFF" icon="el-icon-fa-trophy" message="Recent Contests" class="info-item"
+        <info-card color="#f59e0b" icon="el-icon-fa-trophy" :message="$t('m.Recent_Contests')" iconSize="21px" class="info-item"
                    :value="infoData.recent_contest_count"></info-card>
       </div>
       <panel style="margin-top: 5px">
@@ -229,13 +229,15 @@
   .admin-info {
     margin-bottom: 20px;
     &-name {
-      font-size: 24px;
-      font-weight: 700;
-      margin-bottom: 10px;
-      color: #409EFF;
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: var(--adm-text);
+      letter-spacing: -.01em;
     }
     .avatar {
       max-width: 100%;
+      border-radius: 16px;
     }
     .last-info {
       &-title {
@@ -250,13 +252,14 @@
   }
 
   .info-container {
-    display: flex;
-    justify-content: flex-start;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+
     .info-item {
-      flex: 1 0 auto;
-      min-width: 200px;
-      margin-bottom: 10px;
+      min-width: 0;
+      margin: 0;
     }
   }
 

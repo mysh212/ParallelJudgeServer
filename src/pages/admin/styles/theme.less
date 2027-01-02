@@ -1,0 +1,521 @@
+/*
+ * Admin console minimal light theme.
+ * Loaded after Element UI's compiled theme, so equal-specificity overrides win.
+ * This stylesheet is only bundled into the admin entry.
+ */
+
+:root {
+  --adm-bg: #f5f7fa;
+  --adm-surface: #ffffff;
+  --adm-border: #e8ecf1;
+  --adm-border-strong: #dbe1ea;
+  --adm-text: #1f2733;
+  --adm-text-2: #5b6573;
+  --adm-text-3: #97a1af;
+  --adm-primary: #409eff;
+  --adm-primary-strong: #2f86e0;
+  --adm-primary-soft: #ecf5ff;
+  --adm-radius-lg: 14px;
+  --adm-radius: 11px;
+  --adm-radius-sm: 8px;
+  --adm-shadow-xs: 0 1px 2px rgba(16, 24, 40, .04);
+  --adm-shadow-sm: 0 1px 3px rgba(16, 24, 40, .06), 0 1px 2px rgba(16, 24, 40, .04);
+  --adm-shadow-md: 0 10px 30px rgba(16, 24, 40, .10);
+}
+
+body {
+  background: var(--adm-bg) !important;
+  color: var(--adm-text);
+  font-family: "Inter", "Helvetica Neue", Helvetica, "PingFang TC", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft JhengHei", "Microsoft YaHei", Arial, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* ---------- Scrollbars ---------- */
+.vertical_menu::-webkit-scrollbar,
+.el-dialog__body::-webkit-scrollbar,
+.el-table__body-wrapper::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.vertical_menu::-webkit-scrollbar-thumb,
+.el-dialog__body::-webkit-scrollbar-thumb,
+.el-table__body-wrapper::-webkit-scrollbar-thumb {
+  background: #d7dde7;
+  border-radius: 8px;
+}
+.vertical_menu::-webkit-scrollbar-thumb:hover,
+.el-table__body-wrapper::-webkit-scrollbar-thumb:hover {
+  background: #c2cad6;
+}
+.vertical_menu::-webkit-scrollbar-track,
+.el-table__body-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Side menu ---------- */
+.vertical_menu {
+  background: var(--adm-surface) !important;
+  border-right: 1px solid var(--adm-border);
+  padding: 12px 0;
+  box-shadow: none;
+
+  .el-menu-item,
+  .el-submenu__title {
+    height: 42px;
+    line-height: 42px;
+    margin: 2px 12px;
+    border-radius: 10px;
+    color: var(--adm-text-2);
+    font-size: 13.5px;
+    letter-spacing: .01em;
+    transition: background-color .15s ease, color .15s ease;
+
+    i {
+      color: inherit;
+      margin-right: 10px;
+      width: 18px;
+      text-align: center;
+      font-size: 15px;
+    }
+
+    &:hover,
+    &:focus {
+      background: #f1f4f9 !important;
+      color: var(--adm-text);
+    }
+  }
+
+  .el-submenu__title .el-submenu__icon-arrow {
+    color: var(--adm-text-3);
+    font-size: 12px;
+    margin-top: -5px;
+  }
+
+  .el-menu-item.is-active {
+    background: var(--adm-primary-soft) !important;
+    color: var(--adm-primary) !important;
+    font-weight: 600;
+
+    i {
+      color: var(--adm-primary);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: -12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 3px;
+      height: 18px;
+      border-radius: 0 3px 3px 0;
+      background: var(--adm-primary);
+    }
+  }
+
+  /* second level items are quieter */
+  .el-menu--inline .el-menu-item {
+    height: 38px;
+    line-height: 38px;
+    font-size: 13px;
+    min-width: 0;
+  }
+
+  .el-submenu.is-opened > .el-submenu__title {
+    color: var(--adm-text);
+    font-weight: 600;
+  }
+
+  /* collapsed icon rail: keep items full width because Element's collapse
+     tooltip overlay is absolutely positioned with its own 20px padding */
+  &.el-menu--collapse {
+    width: 64px;
+
+    .el-menu-item,
+    .el-submenu__title {
+      margin: 2px 0;
+      border-radius: 0;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+      text-align: center;
+
+      i {
+        margin-right: 0;
+        width: auto;
+        font-size: 18px;
+      }
+    }
+
+    .el-menu-item.is-active::before {
+      display: none;
+    }
+  }
+}
+
+/* fly-out menus when the rail is collapsed */
+.el-menu--vertical .el-menu--popup {
+  border-radius: var(--adm-radius) !important;
+  box-shadow: var(--adm-shadow-md) !important;
+  border: 1px solid var(--adm-border) !important;
+  padding: 6px !important;
+  min-width: 180px;
+
+  .el-menu-item {
+    height: 38px;
+    line-height: 38px;
+    border-radius: var(--adm-radius-sm);
+    font-size: 13px;
+
+    &.is-active {
+      background: var(--adm-primary-soft) !important;
+      color: var(--adm-primary) !important;
+    }
+  }
+}
+
+/* ---------- Buttons ---------- */
+.el-button {
+  border-radius: var(--adm-radius-sm);
+  font-weight: 500;
+  transition: all .16s ease;
+}
+.el-button--small {
+  border-radius: 7px;
+}
+.el-button--mini {
+  border-radius: 6px;
+}
+.el-button--default {
+  border-color: var(--adm-border-strong);
+  color: var(--adm-text-2);
+
+  &:hover,
+  &:focus {
+    border-color: var(--adm-primary);
+    color: var(--adm-primary);
+    background: var(--adm-primary-soft);
+  }
+}
+.el-button--primary {
+  box-shadow: 0 2px 6px rgba(64, 158, 255, .22);
+
+  &:hover,
+  &:focus {
+    box-shadow: 0 4px 12px rgba(64, 158, 255, .30);
+    transform: translateY(-1px);
+  }
+}
+.el-button--text {
+  box-shadow: none;
+}
+
+/* ---------- Forms ---------- */
+.el-form-item__label {
+  color: var(--adm-text-2);
+  font-weight: 500;
+  font-size: 13px;
+}
+.el-input__inner,
+.el-textarea__inner {
+  border-radius: var(--adm-radius-sm);
+  border-color: var(--adm-border-strong);
+  color: var(--adm-text);
+  transition: border-color .16s ease, box-shadow .16s ease;
+
+  &::placeholder {
+    color: var(--adm-text-3);
+  }
+
+  &:hover {
+    border-color: #b9c3d1;
+  }
+
+  &:focus {
+    border-color: var(--adm-primary);
+    box-shadow: 0 0 0 3px rgba(64, 158, 255, .13);
+  }
+}
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 3px rgba(64, 158, 255, .13);
+}
+.el-input.is-active .el-input__inner,
+.el-input__inner:focus {
+  border-color: var(--adm-primary);
+}
+.el-select .el-input .el-select__caret {
+  color: var(--adm-text-3);
+}
+.el-form-item {
+  margin-bottom: 20px;
+}
+
+/* ---------- Cards / tables ---------- */
+.el-card {
+  border-radius: var(--adm-radius-lg);
+  border-color: var(--adm-border);
+  box-shadow: var(--adm-shadow-xs);
+}
+
+.el-table {
+  color: var(--adm-text);
+  font-size: 13.5px;
+
+  &::before {
+    height: 0;
+  }
+
+  th.el-table__cell {
+    background: #f8fafc !important;
+    color: var(--adm-text-2);
+    font-weight: 600;
+    font-size: 12.5px;
+    letter-spacing: .02em;
+  }
+
+  td.el-table__cell,
+  th.el-table__cell {
+    border-bottom-color: #f0f2f6;
+    padding: 9px 0;
+  }
+
+  .el-table__row:hover > td.el-table__cell {
+    background: #f3f8ff !important;
+  }
+
+  .el-table__cell .cell {
+    line-height: 1.5;
+  }
+}
+
+.el-table--border,
+.el-table--group {
+  border-color: var(--adm-border);
+
+  th.el-table__cell,
+  td.el-table__cell {
+    border-right-color: #f0f2f6;
+  }
+}
+
+/* ---------- Tags ---------- */
+.el-tag {
+  border-radius: 7px;
+  font-weight: 500;
+  border: none;
+  height: auto;
+  padding: 2px 9px;
+  line-height: 1.7;
+}
+.el-tag--info {
+  background: #eef1f6;
+  color: var(--adm-text-2);
+}
+
+/* ---------- Tabs ---------- */
+.el-tabs__item {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--adm-text-2);
+  height: 42px;
+  line-height: 42px;
+
+  &.is-active {
+    color: var(--adm-primary);
+    font-weight: 600;
+  }
+
+  &:hover {
+    color: var(--adm-primary);
+  }
+}
+.el-tabs__active-bar {
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+}
+.el-tabs__nav-wrap::after {
+  height: 1px;
+  background-color: var(--adm-border);
+}
+
+/* ---------- Pagination ---------- */
+.el-pagination {
+  .btn-prev,
+  .btn-next,
+  .el-pager li {
+    border-radius: var(--adm-radius-sm);
+    background: transparent;
+    font-weight: 500;
+    color: var(--adm-text-2);
+    margin: 0 2px;
+
+    &:hover {
+      color: var(--adm-primary);
+    }
+  }
+  .el-pager li.is-active {
+    background: var(--adm-primary);
+    color: #fff;
+  }
+}
+
+/* ---------- Dropdowns / popovers ---------- */
+.el-dropdown-menu,
+.el-select-dropdown,
+.el-popover,
+.el-picker-panel {
+  border-radius: var(--adm-radius) !important;
+  border: 1px solid var(--adm-border) !important;
+  box-shadow: var(--adm-shadow-md) !important;
+}
+.el-dropdown-menu {
+  padding: 6px;
+
+  .el-dropdown-menu__item {
+    border-radius: var(--adm-radius-sm);
+    font-size: 13.5px;
+    line-height: 36px;
+
+    &:hover,
+    &:focus {
+      background: var(--adm-primary-soft);
+      color: var(--adm-primary);
+    }
+  }
+}
+.el-select-dropdown__item {
+  border-radius: var(--adm-radius-sm);
+  margin: 2px 6px;
+  font-size: 13.5px;
+
+  &.selected,
+  &.hover {
+    background: var(--adm-primary-soft);
+    color: var(--adm-primary);
+  }
+}
+.el-select-dropdown__wrap {
+  max-height: 320px;
+}
+
+/* ---------- Dialogs / message boxes ---------- */
+.el-dialog {
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--adm-shadow-md);
+}
+.el-dialog__header {
+  padding: 18px 24px;
+  margin: 0;
+  border-bottom: 1px solid var(--adm-border);
+}
+.el-dialog__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--adm-text);
+}
+.el-dialog__headerbtn {
+  top: 18px;
+  right: 20px;
+  font-size: 16px;
+}
+.el-dialog__body {
+  padding: 24px;
+  color: var(--adm-text);
+}
+.el-dialog__footer {
+  padding: 14px 24px 20px;
+  border-top: 1px solid #f2f4f8;
+}
+.el-message-box {
+  border-radius: 16px;
+  border: 1px solid var(--adm-border);
+  box-shadow: var(--adm-shadow-md);
+}
+.el-message-box__title {
+  font-weight: 700;
+}
+
+/* ---------- Misc feedback ---------- */
+.el-message {
+  border-radius: var(--adm-radius);
+  box-shadow: var(--adm-shadow-md);
+  border: 1px solid var(--adm-border);
+}
+.el-switch.is-checked .el-switch__core {
+  border-color: var(--adm-primary);
+  background-color: var(--adm-primary);
+}
+.el-radio-button__inner,
+.el-checkbox__inner {
+  border-radius: var(--adm-radius-sm);
+}
+.el-checkbox__input.is-checked .el-checkbox__inner,
+.el-radio__input.is-checked .el-radio__inner {
+  background: var(--adm-primary);
+  border-color: var(--adm-primary);
+}
+.el-radio__input.is-checked + .el-radio__label,
+.el-checkbox__input.is-checked + .el-checkbox__label {
+  color: var(--adm-primary);
+}
+.el-tooltip__popper.is-dark {
+  background: #262e3b !important;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+/* ---------- Login page ---------- */
+.login-container {
+  margin: 120px auto !important;
+  border: 1px solid var(--adm-border) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--adm-shadow-md) !important;
+  padding: 40px 38px 22px !important;
+
+  .title {
+    color: var(--adm-text) !important;
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 32px !important;
+  }
+}
+
+/* ---------- Panel header controls ---------- */
+.panel header .header_right .el-input,
+.panel header .header_right .el-select {
+  width: 230px;
+  max-width: 100%;
+}
+
+/* legacy el-row based toolbars (problem set filters + action button) */
+.panel .header_right .el-row {
+  width: 470px;
+  max-width: 100%;
+}
+
+/* ---------- Shared admin toolbar pattern ---------- */
+.panel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+
+  .el-input,
+  .el-select {
+    width: 240px;
+  }
+  .toolbar-spacer {
+    flex: 1;
+  }
+}
+
+@media (max-width: 1280px) {
+  .panel .header_right .el-input,
+  .panel .header_right .el-select,
+  .panel-toolbar .el-input,
+  .panel-toolbar .el-select {
+    width: 190px;
+  }
+}

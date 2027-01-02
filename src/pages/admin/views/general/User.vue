@@ -1,18 +1,12 @@
 <template>
   <div class="view">
     <Panel :title="$t('m.User_User') ">
-      <div slot="header">
-        <el-row :gutter="20">
-          <el-col :span="8">
-            <el-button v-if="isSuperAdmin" v-show="selectedUsers.length"
-                       type="warning" icon="el-icon-fa-trash"
-                       @click="deleteUsers(selectedUserIDs)">Delete
-            </el-button>
-          </el-col>
-          <el-col :span="selectedUsers.length ? 16: 24">
-            <el-input v-model="keyword" prefix-icon="el-icon-search" placeholder="Keywords"></el-input>
-          </el-col>
-        </el-row>
+      <div slot="header" class="panel-toolbar">
+        <el-button v-if="isSuperAdmin && selectedUsers.length"
+                   type="danger" plain icon="el-icon-fa-trash"
+                   @click="deleteUsers(selectedUserIDs)">{{$t('m.Delete')}}
+        </el-button>
+        <el-input v-model="keyword" prefix-icon="el-icon-search" :placeholder="$t('m.Keywords')"></el-input>
       </div>
       <el-table
         v-loading="loadingTable"
@@ -25,23 +19,23 @@
 
         <el-table-column prop="id" label="ID"></el-table-column>
 
-        <el-table-column prop="username" label="Username"></el-table-column>
+        <el-table-column prop="username" :label="$t('m.Username')"></el-table-column>
 
-        <el-table-column prop="create_time" label="Create Time">
+        <el-table-column prop="create_time" :label="$t('m.Create_Time')">
           <template slot-scope="scope">
             {{scope.row.create_time | localtime }}
           </template>
         </el-table-column>
 
-        <el-table-column prop="last_login" label="Last Login">
+        <el-table-column prop="last_login" :label="$t('m.Last_Login')">
           <template slot-scope="scope">
             {{scope.row.last_login | localtime }}
           </template>
         </el-table-column>
 
-        <el-table-column prop="real_name" label="Real Name"></el-table-column>
+        <el-table-column prop="real_name" :label="$t('m.User_Real_Name')"></el-table-column>
 
-        <el-table-column prop="email" label="Email"></el-table-column>
+        <el-table-column prop="email" :label="$t('m.Email')"></el-table-column>
 
         <el-table-column :label="$t('m.User_SSO_Status')" width="120">
           <template slot-scope="{row}">
@@ -56,10 +50,10 @@
           </template>
         </el-table-column>
 
-        <el-table-column fixed="right" label="Option" width="200">
+        <el-table-column fixed="right" :label="$t('m.Operation')" width="180">
           <template slot-scope="{row}">
-            <icon-btn v-if="isSuperAdmin || row.admin_type !== 'Super Admin'" name="Edit" icon="edit" @click.native="openUserDialog(row.id)"></icon-btn>
-            <icon-btn v-if="isSuperAdmin" name="Delete" icon="trash" @click.native="deleteUsers([row.id])"></icon-btn>
+            <icon-btn v-if="isSuperAdmin || row.admin_type !== 'Super Admin'" :name="$t('m.Edit')" icon="edit" @click.native="openUserDialog(row.id)"></icon-btn>
+            <icon-btn v-if="isSuperAdmin" :name="$t('m.Delete')" icon="trash" @click.native="deleteUsers([row.id])"></icon-btn>
           </template>
         </el-table-column>
       </el-table>
@@ -233,7 +227,7 @@
             </el-form-item>
           </el-col>
           <el-col :span="8">
-            <el-form-item label="Open Api">
+            <el-form-item :label="$t('m.Open_API')">
               <el-switch
                 v-model="user.open_api"
                 active-color="#13ce66"
