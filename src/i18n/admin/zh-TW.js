@@ -225,6 +225,12 @@ export const m = {
   Log_Action_admin_update_smtp_config: '更新 SMTP 設定',
   Log_Action_admin_update_oidc_config: '更新 SSO 設定',
   Log_Action_admin_prune_test_case: '清理測資',
+  // Dashboard.vue commit log
+  Commit_Log: 'Commit 紀錄',
+  Commit_Log_Load_Failed: '載入提交紀錄失敗。',
+  Commit_Log_Retry: '重試',
+  Commit_Log_Empty: '此分支沒有提交紀錄。',
+  Commit_Log_View: '在 GitHub 上檢視此提交',
   // Login.vue
   Welcome_to_Login: '歡迎登入 OnlineJudge 後台管理系統',
   GO: '登入',

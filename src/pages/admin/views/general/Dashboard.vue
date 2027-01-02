@@ -60,33 +60,36 @@
                    :value="infoData.recent_contest_count"></info-card>
       </div>
       <panel style="margin-top: 5px">
-        <span slot="title" v-loading="loadingReleases">Release Notes
-        <el-popover placement="right" trigger="hover">
-          <i slot="reference" class="el-icon-fa-question-circle import-user-icon"></i>
-          <p>Please upgrade to the latest version to enjoy the new features. </p>
-          <p>Reference: <a href="http://docs.onlinejudge.me/#/onlinejudge/guide/upgrade" target="_blank">
-          http://docs.onlinejudge.me/#/onlinejudge/guide/upgrade</a>
-          </p>
-        </el-popover>
-        </span>
-
-        <el-collapse v-model="activeNames" v-for="(release, index) of releases" :key="'release' + index">
-          <el-collapse-item :name="index+1">
-            <template slot="title">
-              <div v-if="release.new_version">{{release.title}}
-                <el-tag size="mini" type="success">New Version</el-tag>
+        <span slot="title">{{$t('m.Commit_Log')}}</span>
+        <el-tabs v-model="activeBranch" v-loading="loadingBranches" class="commit-tabs">
+          <el-tab-pane v-for="branch in branches" :key="branch" :label="branch" :name="branch">
+            <div v-if="branch === activeBranch" v-loading="loadingCommits" class="commit-list-wrap">
+              <div v-if="logError" class="commit-error">
+                <span>{{$t('m.Commit_Log_Load_Failed')}}</span>
+                <el-button type="text" @click="loadCommits(activeBranch)">{{$t('m.Commit_Log_Retry')}}</el-button>
               </div>
-              <span v-else>{{release.title}}</span>
-            </template>
-            <p>Level: {{release.level}}</p>
-            <p>Details: </p>
-            <div class="release-body">
-              <ul v-for="detail in release.details" :key="detail">
-                <li>{{detail | plainText}}</li>
+              <ul v-else-if="commits.length" class="commit-list">
+                <li v-for="commit in commits" :key="commit.sha" class="commit-item">
+                  <img v-if="commit.avatar_url" :src="commit.avatar_url" class="commit-avatar" alt="">
+                  <span v-else class="commit-avatar commit-avatar-placeholder">
+                    <i class="el-icon-fa-user-circle"></i>
+                  </span>
+                  <div class="commit-content">
+                    <a :href="commit.url" target="_blank" rel="noopener noreferrer"
+                       class="commit-title" :title="commit.message">{{commit.title}}</a>
+                    <div class="commit-meta">
+                      <a :href="commit.url" target="_blank" rel="noopener noreferrer"
+                         class="commit-sha" :title="$t('m.Commit_Log_View')">{{commit.short_sha}}</a>
+                      <span class="commit-author">{{commit.author}}</span>
+                      <span class="commit-date">{{commit.date | localtime}}</span>
+                    </div>
+                  </div>
+                </li>
               </ul>
+              <div v-else-if="!loadingCommits" class="commit-empty">{{$t('m.Commit_Log_Empty')}}</div>
             </div>
-          </el-collapse-item>
-        </el-collapse>
+          </el-tab-pane>
+        </el-tabs>
       </panel>
     </el-col>
   </el-row>
@@ -113,10 +116,14 @@
           judge_server_count: 0,
           env: {}
         },
-        activeNames: [1],
         session: {},
-        loadingReleases: true,
-        releases: []
+        branches: [],
+        activeBranch: '',
+        commits: [],
+        branchCommits: {},
+        loadingBranches: false,
+        loadingCommits: false,
+        logError: false
       }
     },
     mounted () {
@@ -125,27 +132,25 @@
           this.infoData = resp.data.data
         }, () => {
         })
-        api.getReleaseNotes().then(resp => {
-          this.loadingReleases = false
-          let data = resp.data.data
-          if (!data) {
-            return
-          }
-          let currentVersion = data.local_version
-          data.update.forEach(release => {
-            if (release.version > currentVersion) {
-              release.new_version = true
-            }
-          })
-          this.releases = data.update
-        }, () => {
-          this.loadingReleases = false
-        })
+        this.loadBranches()
       }
       api.getSessions().then(resp => {
         this.parseSession(resp.data.data)
       }, () => {
       })
+    },
+    watch: {
+      activeBranch (branch) {
+        if (!branch) {
+          return
+        }
+        if (this.branchCommits[branch]) {
+          this.commits = this.branchCommits[branch]
+          this.logError = false
+          return
+        }
+        this.loadCommits(branch)
+      }
     },
     methods: {
       parseSession (sessions) {
@@ -156,12 +161,41 @@
           })[0]
         }
         this.session = session
-      }
-    },
-    filters: {
-      // the notes are downloaded from another site, do not run their HTML here
-      plainText (html) {
-        return new window.DOMParser().parseFromString(html, 'text/html').body.textContent
+      },
+      loadBranches () {
+        this.loadingBranches = true
+        api.getCommitBranches().then(resp => {
+          this.loadingBranches = false
+          const data = resp.data.data || {}
+          this.branches = data.branches || []
+          const preferred = data.default_branch || this.branches[0]
+          // assigning the active branch triggers the watcher which loads its commits
+          this.activeBranch = this.branches.includes(preferred) ? preferred : (this.branches[0] || '')
+        }, () => {
+          this.loadingBranches = false
+          this.logError = true
+        })
+      },
+      loadCommits (branch) {
+        if (!branch) {
+          return
+        }
+        this.loadingCommits = true
+        this.logError = false
+        api.getBranchCommits(branch).then(resp => {
+          this.loadingCommits = false
+          const commits = (resp.data.data && resp.data.data.commits) || []
+          this.$set(this.branchCommits, branch, commits)
+          // a branch switch may have happened while the request was in flight
+          if (branch === this.activeBranch) {
+            this.commits = commits
+          }
+        }, () => {
+          this.loadingCommits = false
+          if (branch === this.activeBranch) {
+            this.logError = true
+          }
+        })
       }
     },
     computed: {
@@ -224,6 +258,96 @@
       min-width: 200px;
       margin-bottom: 10px;
     }
+  }
+
+  .commit-tabs {
+    .el-tabs__header {
+      margin-bottom: 10px;
+    }
+    .el-tab-pane {
+      min-height: 120px;
+    }
+  }
+
+  .commit-list-wrap {
+    min-height: 120px;
+  }
+
+  .commit-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .commit-item {
+    display: flex;
+    align-items: flex-start;
+    padding: 8px 0;
+    border-bottom: 1px solid #ebeef5;
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  .commit-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    margin-right: 10px;
+    flex: 0 0 28px;
+    object-fit: cover;
+  }
+
+  .commit-avatar-placeholder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    color: #c0c4cc;
+  }
+
+  .commit-content {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .commit-title {
+    display: block;
+    color: #303133;
+    font-size: 13px;
+    line-height: 1.4;
+    word-break: break-word;
+
+    &:hover {
+      color: #409eff;
+    }
+  }
+
+  .commit-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    color: #909399;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .commit-sha {
+    font-family: Menlo, Consolas, monospace;
+    color: #409eff;
+  }
+
+  .commit-empty,
+  .commit-error {
+    padding: 24px 0;
+    text-align: center;
+    color: #909399;
+    font-size: 13px;
+  }
+
+  .commit-error .el-button {
+    margin-left: 8px;
   }
 
 </style>

@@ -228,6 +228,12 @@ export const m = {
   Log_Action_admin_update_smtp_config: '更新 SMTP 设置',
   Log_Action_admin_update_oidc_config: '更新 SSO 设置',
   Log_Action_admin_prune_test_case: '精简测试用例',
+  // Dashboard.vue commit log
+  Commit_Log: 'Commit 记录',
+  Commit_Log_Load_Failed: '加载提交记录失败。',
+  Commit_Log_Retry: '重试',
+  Commit_Log_Empty: '该分支没有提交记录。',
+  Commit_Log_View: '在 GitHub 上查看此提交',
   // Login.vue
   Welcome_to_Login: '欢迎登录 OnlineJudge 后台管理系统',
   GO: '登录',

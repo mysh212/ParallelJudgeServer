@@ -340,8 +340,15 @@ export default {
       data
     })
   },
-  getReleaseNotes () {
-    return ajax('admin/versions', 'get')
+  getCommitBranches () {
+    return ajax('admin/commit_log', 'get')
+  },
+  getBranchCommits (branch) {
+    return ajax('admin/commit_log', 'get', {
+      params: {
+        branch
+      }
+    })
   },
   getDashboardInfo () {
     return ajax('admin/dashboard_info', 'get')

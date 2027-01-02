@@ -228,6 +228,12 @@ export const m = {
   Log_Action_admin_update_smtp_config: 'Update SMTP settings',
   Log_Action_admin_update_oidc_config: 'Update SSO settings',
   Log_Action_admin_prune_test_case: 'Prune test cases',
+  // Dashboard.vue commit log
+  Commit_Log: 'Commit Log',
+  Commit_Log_Load_Failed: 'Failed to load the commit log.',
+  Commit_Log_Retry: 'Retry',
+  Commit_Log_Empty: 'No commits on this branch.',
+  Commit_Log_View: 'View this commit on GitHub',
   // Login.vue
   Welcome_to_Login: 'Welcome to Login',
   GO: 'GO',
