@@ -120,7 +120,7 @@
       }
     },
     mounted () {
-      if (this.isStaff) {
+      if (this.isStaff || this.isSuperAdmin) {
         api.getDashboardInfo().then(resp => {
           this.infoData = resp.data.data
         }, () => {
