@@ -14,7 +14,7 @@ from requests.exceptions import RequestException
 
 from account import oidc
 from account.log import log_user_activity
-from account.decorators import super_admin_required
+from account.decorators import super_admin_required, staff_role_required
 from account.models import User
 from contest.models import Contest
 from judge.dispatcher import process_pending_task
@@ -293,6 +293,7 @@ class ReleaseNotesAPI(APIView):
 
 
 class DashboardInfoAPI(APIView):
+    @staff_role_required
     def get(self, request):
         today = datetime.today()
         today_submission_count = Submission.objects.filter(
