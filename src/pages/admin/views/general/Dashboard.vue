@@ -30,7 +30,7 @@
           </el-form>
         </div>
       </el-card>
-      <panel :title="$t('m.System_Overview')" v-if="isStaff">
+      <panel :title="$t('m.System_Overview')" v-if="isStaff || isSuperAdmin">
         <p>{{$t('m.DashBoardJudge_Server')}}:  {{infoData.judge_server_count}}</p>
         <p>{{$t('m.HTTPS_Status')}}:
           <el-tag :type="https ? 'success' : 'danger'" size="small">
@@ -50,7 +50,7 @@
       </panel>
     </el-col>
 
-    <el-col :md="14" :lg="16" v-if="isStaff">
+    <el-col :md="14" :lg="16" v-if="isStaff || isSuperAdmin">
       <div class="info-container">
         <info-card color="#909399" icon="el-icon-fa-users" message="Total Users" iconSize="30px" class="info-item"
                    :value="infoData.user_count"></info-card>
