@@ -1,0 +1,16 @@
+[submodule "backend"]
+	path = backend
+	url = https://github.com/mysh212/ParallelJudgeServer
+	branch = backend
+[submodule "judge"]
+	path = judge
+	url = https://github.com/mysh212/ParallelJudgeServer
+	branch = judge
+[submodule "judger"]
+	path = judger
+	url = https://github.com/mysh212/ParallelJudgeServer
+	branch = judger
+[submodule "FE"]
+	path = FE
+	url = https://github.com/mysh212/ParallelJudgeServer
+	branch = FE
