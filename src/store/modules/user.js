@@ -20,6 +20,10 @@ const getters = {
       getters.user.admin_type === USER_TYPE.SUPER_ADMIN
   },
   isStaff: (state, getters) => {
+    return getters.user.admin_type === USER_TYPE.STAFF ||
+      getters.user.admin_type === USER_TYPE.SUPER_ADMIN
+  },
+  isStaff: (state, getters) => {
     return getters.user.admin_type === USER_TYPE.STAFF
   },
   isSuperAdmin: (state, getters) => {
