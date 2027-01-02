@@ -1,5 +1,4 @@
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -9,6 +8,7 @@ from datetime import datetime, timezone as dt_timezone
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 from django.utils import timezone
 from requests.exceptions import RequestException
 
@@ -278,18 +278,74 @@ class TestCasePruneAPI(APIView):
             shutil.rmtree(test_case_dir, ignore_errors=True)
 
 
-class ReleaseNotesAPI(APIView):
+class CommitLogAPI(APIView):
+    # The admin dashboard shows the history of this repository, one tab per branch.
+    REPO = get_env("COMMIT_LOG_REPO", "mysh212/ParallelJudgeServer")
+    API_BASE = f"https://api.github.com/repos/{REPO}"
+    BRANCHES_CACHE_KEY = "commit_log:branches"
+    COMMITS_CACHE_KEY_PREFIX = "commit_log:commits:"
+    BRANCHES_TTL = 60 * 10
+    COMMITS_TTL = 60 * 5
+    COMMIT_LIMIT = 30
+
+    def _headers(self):
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "OnlineJudge-Admin"}
+        token = get_env("GITHUB_TOKEN", "")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return headers
+
+    def _get_json(self, url, params=None):
+        resp = requests.get(url, params=params, headers=self._headers(), timeout=(3, 8))
+        if resp.status_code >= 400:
+            raise RequestException(f"GitHub API returned status {resp.status_code}")
+        return resp.json()
+
+    def _list_branches(self):
+        branches = cache.get(self.BRANCHES_CACHE_KEY)
+        if branches is not None:
+            return branches
+        data = self._get_json(f"{self.API_BASE}/branches", {"per_page": 100})
+        branches = [item["name"] for item in data]
+        cache.set(self.BRANCHES_CACHE_KEY, branches, self.BRANCHES_TTL)
+        return branches
+
     def get(self, request):
+        branch = request.GET.get("branch", "").strip()
         try:
-            resp = requests.get("https://raw.githubusercontent.com/QingdaoU/OnlineJudge/master/docs/data.json?_=" + str(time.time()),
-                                timeout=3)
-            releases = resp.json()
-        except (RequestException, ValueError):
-            return self.success()
-        with open("docs/data.json", "r") as f:
-            local_version = json.load(f)["update"][0]["version"]
-        releases["local_version"] = local_version
-        return self.success(releases)
+            if not branch:
+                branches = self._list_branches()
+                default_branch = "master" if "master" in branches else (branches[0] if branches else "")
+                return self.success({"branches": branches, "default_branch": default_branch})
+
+            branches = self._list_branches()
+            if branch not in branches:
+                return self.error("Branch does not exist")
+
+            cache_key = self.COMMITS_CACHE_KEY_PREFIX + branch
+            commits = cache.get(cache_key)
+            if commits is None:
+                data = self._get_json(f"{self.API_BASE}/commits",
+                                      {"sha": branch, "per_page": self.COMMIT_LIMIT})
+                commits = []
+                for item in data:
+                    github_author = item.get("author") or {}
+                    commit_author = item["commit"]["author"]
+                    commits.append({
+                        "sha": item["sha"],
+                        "short_sha": item["sha"][:7],
+                        "title": item["commit"]["message"].splitlines()[0],
+                        "message": item["commit"]["message"],
+                        "author": github_author.get("login") or commit_author.get("name"),
+                        "author_name": commit_author.get("name"),
+                        "avatar_url": github_author.get("avatar_url"),
+                        "date": commit_author.get("date"),
+                        "url": item.get("html_url"),
+                    })
+                cache.set(cache_key, commits, self.COMMITS_TTL)
+            return self.success({"branch": branch, "commits": commits})
+        except (RequestException, ValueError, KeyError):
+            return self.error("Failed to fetch commit log from GitHub")
 
 
 class DashboardInfoAPI(APIView):

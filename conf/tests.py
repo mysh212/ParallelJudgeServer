@@ -177,22 +177,58 @@ class TestCasePruneAPITest(APITestCase):
         mocked_delete_one.assert_not_called()
 
 
-class ReleaseNoteAPITest(APITestCase):
+class CommitLogAPITest(APITestCase):
     def setUp(self):
-        self.url = self.reverse("get_release_notes_api")
+        from django.core.cache import cache
+        cache.delete("commit_log:branches")
+        cache.delete("commit_log:commits:backend")
+        self.url = self.reverse("commit_log_api")
         self.create_super_admin()
-        self.latest_data = {"update": [
-            {
-                "version": "2099-12-25",
-                "level": 1,
-                "title": "Update at 2099-12-25",
-                "details": ["test get", ]
-            }
-        ]}
+        self.branches_payload = [{"name": "backend"}, {"name": "master"}]
+        self.commits_payload = [{
+            "sha": "abcdef1234567890abcdef",
+            "html_url": "https://github.com/mysh212/ParallelJudgeServer/commit/abcdef1",
+            "commit": {
+                "message": "Fix dashboard test\n\nsome body text",
+                "author": {"name": "ysh", "date": "2027-01-02T03:28:49Z"}
+            },
+            "author": {"login": "ysh", "avatar_url": "https://example.com/a.png"}
+        }]
 
-    def test_get_versions(self):
-        resp = self.client.get(self.url)
+    def test_list_branches(self):
+        with mock.patch("conf.views.requests.get") as mocked_get:
+            mocked_get.return_value.status_code = 200
+            mocked_get.return_value.json.return_value = self.branches_payload
+            resp = self.client.get(self.url)
         self.assertSuccess(resp)
+        self.assertEqual(resp.data["data"]["branches"], ["backend", "master"])
+        self.assertEqual(resp.data["data"]["default_branch"], "master")
+
+    def test_list_commits(self):
+        with mock.patch("conf.views.requests.get") as mocked_get:
+            mocked_get.return_value.status_code = 200
+            # branch validation fetches the branch list first, then the commits
+            mocked_get.return_value.json.side_effect = [self.branches_payload, self.commits_payload]
+            resp = self.client.get(self.url, {"branch": "backend"})
+        self.assertSuccess(resp)
+        commit = resp.data["data"]["commits"][0]
+        self.assertEqual(commit["short_sha"], "abcdef1")
+        self.assertEqual(commit["title"], "Fix dashboard test")
+        self.assertEqual(commit["author"], "ysh")
+        self.assertEqual(commit["date"], "2027-01-02T03:28:49Z")
+
+    def test_unknown_branch(self):
+        with mock.patch("conf.views.requests.get") as mocked_get:
+            mocked_get.return_value.status_code = 200
+            mocked_get.return_value.json.return_value = self.branches_payload
+            resp = self.client.get(self.url, {"branch": "nope"})
+        self.assertFailed(resp, "Branch does not exist")
+
+    def test_github_failure(self):
+        import requests
+        with mock.patch("conf.views.requests.get", side_effect=requests.RequestException("boom")):
+            resp = self.client.get(self.url)
+        self.assertFailed(resp, "Failed to fetch commit log from GitHub")
 
 
 class DashboardInfoAPITest(APITestCase):
