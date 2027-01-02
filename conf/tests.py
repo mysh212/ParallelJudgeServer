@@ -7,6 +7,7 @@ from unittest import mock
 from django.conf import settings
 from django.utils import timezone
 
+from account.models import AdminType
 from options.options import SysOptions
 from utils.api.tests import APITestCase
 from .models import JudgeServer
@@ -197,12 +198,19 @@ class ReleaseNoteAPITest(APITestCase):
 class DashboardInfoAPITest(APITestCase):
     def setUp(self):
         self.url = self.reverse("dashboard_info_api")
-        self.create_admin()
+        # dashboard statistics are restricted to Staff and Super Admin
+        self.create_user("staff", "staff123", admin_type=AdminType.STAFF)
 
     def test_get_info(self):
         resp = self.client.get(self.url)
         self.assertSuccess(resp)
         self.assertEqual(resp.data["data"]["user_count"], 1)
+
+    def test_regular_admin_is_denied(self):
+        # create_admin logs in as a regular Admin, which is below Staff
+        self.create_admin()
+        resp = self.client.get(self.url)
+        self.assertFailed(resp, "Please login first")
 
 
 class OIDCConfigAPITest(APITestCase):
