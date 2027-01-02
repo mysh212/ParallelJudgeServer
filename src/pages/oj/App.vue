@@ -2,7 +2,7 @@
   <div>
     <NavBar></NavBar>
     <div class="content-app">
-      <transition name="fadeInUp" mode="out-in">
+      <transition name="page-fade" mode="out-in">
         <router-view></router-view>
       </transition>
       <div class="footer">

@@ -146,6 +146,47 @@ a.emphasis{
   animation: fadeOutUp 0.2s ease both;
 }
 
+/* Top-level route transition: the outgoing page blurs away and the incoming
+   page starts out of focus before settling. Ends on `filter: none` so the
+   finished element does not keep a containing block for fixed descendants. */
+@keyframes pageFadeInUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+    filter: blur(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes pageFadeOutUp {
+  from {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0);
+    filter: blur(8px);
+  }
+}
+
+.page-fade-enter-active {
+  animation: pageFadeInUp 0.45s @oj-ease both;
+  will-change: opacity, transform, filter;
+}
+
+.page-fade-leave-active {
+  animation: pageFadeOutUp 0.2s ease both;
+  will-change: opacity, transform, filter;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
